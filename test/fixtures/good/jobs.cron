@@ -1,0 +1,3 @@
+CRON_TZ=UTC
+0 2 29 2 * backup
+* * * * * flock -n /tmp/job.lock sync

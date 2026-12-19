@@ -1,0 +1,12 @@
+on: pull_request_target
+permissions: write-all
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@1234567890123456789012345678901234567890
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: example/build@v1
+      - run: |
+          echo "${{ github.event.pull_request.title }}"

@@ -1,0 +1,20 @@
+kind: Deployment
+spec:
+  template:
+    spec:
+      hostNetwork: true
+      hostPID: true
+      containers:
+        - name: runner
+          securityContext: { privileged: true, runAsUser: 0 }
+---
+kind: ClusterRole
+rules:
+  - resources: ["*"]
+    verbs:
+      - '*'
+---
+kind: ClusterRoleBinding
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin

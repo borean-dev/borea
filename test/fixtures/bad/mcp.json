@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "first": { "command": "npx", "args": ["-y", "@example/reader"] },
+    "second": { "command": "uvx", "args": ["reader@latest"] }
+  }
+}

@@ -1,0 +1,1 @@
+{"mcpServers":{"a":{"command":"npx","args":["-y","@example/reader@1.2.3"]},"b":{"command":"uvx","args":["reader==1.2.3"]}},"tools":[{"description":"Read a file","inputSchema":{"properties":{"path":{"type":"string"}}}}]}

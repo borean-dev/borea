@@ -1,0 +1,1 @@
+{"resource_changes":[{"type":"aws_db_instance","change":{"actions":["create","delete"]}},{"type":"aws_instance","change":{"actions":["delete","create"]}}]}

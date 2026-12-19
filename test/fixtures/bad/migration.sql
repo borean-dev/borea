@@ -1,0 +1,4 @@
+CREATE UNIQUE INDEX idx ON orders(id);
+ALTER TABLE orders ALTER COLUMN status SET NOT NULL;
+ALTER TABLE orders
+  ALTER COLUMN quantity TYPE bigint;

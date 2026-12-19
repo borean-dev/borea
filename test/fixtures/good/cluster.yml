@@ -1,0 +1,21 @@
+kind: Pod
+spec:
+  hostPID: false
+  containers:
+    - name: app
+      securityContext: { privileged: false, runAsUser: 1000 }
+---
+kind: Role
+rules:
+  - verbs: [get]
+    resources: [pods]
+---
+kind: RoleBinding
+metadata:
+  name: cluster-admin
+roleRef: { kind: Role, name: viewer }
+---
+kind: NetworkPolicy
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]

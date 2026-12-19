@@ -1,0 +1,4 @@
+59 2 * * * backup
+0 0 30 2 * import
+0 0 31 FEB * prune
+* * * * * sync

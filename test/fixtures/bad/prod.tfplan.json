@@ -1,0 +1,11 @@
+{
+  "resource_changes": [
+    {"type":"aws_db_instance","change":{"before":{"password":"CANARY_PLAN_VALUE"},
+      "actions":["delete","create"],"after_sensitive":{"password":true}}},
+    {"type":"aws_instance","change":{"actions":["delete"]}},
+    {"type":"aws_instance","change":{"actions":["delete"]}},
+    {"type":"aws_instance","change":{"actions":["delete"]}},
+    {"type":"aws_instance","change":{"actions":["delete"]}},
+    {"type":"aws_instance","change":{"actions":["delete"]}}
+  ]
+}

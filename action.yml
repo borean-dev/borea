@@ -1,0 +1,37 @@
+name: Borea scan
+description: Check repository configuration and migrations before merge.
+inputs:
+  path:
+    description: File or directory to scan
+    default: '.'
+  fail-on:
+    description: Minimum severity to block the job, or none
+    default: high
+  only:
+    description: Comma-separated engine names
+    default: ''
+  comment-pr:
+    description: Post the report on a pull request from this repository
+    default: 'false'
+outputs:
+  findings-count:
+    description: Number of findings at all severities
+    value: ${{ steps.scan.outputs.count }}
+  sarif-file:
+    description: Absolute path to the SARIF 2.1.0 report
+    value: ${{ steps.scan.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '24'
+    - id: scan
+      shell: bash
+      env:
+        BOREA_PATH: ${{ inputs.path }}
+        BOREA_FAIL: ${{ inputs.fail-on }}
+        BOREA_ONLY: ${{ inputs.only }}
+        BOREA_COMMENT: ${{ inputs.comment-pr }}
+        GH_TOKEN: ${{ github.token }}
+      run: node "$GITHUB_ACTION_PATH/action.ts"
