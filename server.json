@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.borean-dev/borea",
+  "title": "Borea DevSecOps MCP",
+  "description": "Zero-dependency 8-tool DevSecOps MCP server (27 engines, 395 rules) for Terraform, K8s, Postgres, GHA, and MCP security.",
+  "websiteUrl": "https://borean.dev/mcp/",
+  "version": "2.2.0",
+  "repository": {
+    "url": "https://github.com/borean-dev/borea",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/borean-dev/borea/releases/download/v2.2.0/borea-2.2.0.mcpb",
+      "fileSha256": "c664e1c458ec917a4e700642d8658c337dfd7d40bf54f5acb91186134c21fbc9",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
