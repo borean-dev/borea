@@ -1,0 +1,79 @@
+import type { EngineName } from './engines.ts'
+
+export interface Route { engine: EngineName; kind: string }
+export const portablePath = (file: string): string => file.replaceAll('\\', '/').replace(/^(?:\.\/)+/, '')
+
+/** These checks route files only. Policy and parsing remain the engines' responsibility. */
+export function classifyFile(file: string, content: string, { direct = false } = {}): Route[] {
+  const path = portablePath(file).toLowerCase()
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const yaml = /\.ya?ml$/.test(name)
+  const json = name.endsWith('.json')
+  const tf = name.endsWith('.tf')
+  const sql = name.endsWith('.sql')
+  const code = /\.(?:[cm]?[jt]sx?|py|go)$/.test(name)
+  const conf = name.endsWith('.conf')
+  const headers = name === '_headers' || name.endsWith('.headers')
+  const workflows = /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(path)
+  const workflow = workflows || (yaml && /^[ \t]*["']?on["']?[ \t]*:/m.test(content) && /^[ \t]*jobs[ \t]*:/m.test(content))
+  const kubernetes = yaml && /^[ \t]*apiVersion[ \t]*:/m.test(content)
+  const workload = kubernetes && /^[ \t]*kind:[ \t]*["']?(?:Pod|Deployment|StatefulSet|DaemonSet|Job|CronJob|ReplicaSet)(?=[ \t\r\n#"']|$)/m.test(content)
+  const cronjob = kubernetes && /^[ \t]*kind:[ \t]*["']?CronJob(?=[ \t\r\n#"']|$)/m.test(content)
+  const nginx = /^nginx.*\.conf$|\.nginx$/.test(name) || (conf && /\bserver\s*\{/.test(content) && /\b(?:listen|location|proxy_pass)\s+/.test(content))
+  const toolsJson = json && /"tools"\s*:/.test(content) && /"inputSchema"\s*:/.test(content)
+  const mcpConfig = json && /"mcpServers"\s*:/.test(content)
+  const lockfile = /^(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|cargo\.lock|go\.sum|poetry\.lock|requirements\.txt|composer\.lock|gemfile\.lock)$/.test(name)
+  const results: Route[] = []
+  const add = (engine: EngineName, kind: string) => results.push({ engine, kind })
+
+  if (workflow) add('GHALint', 'workflow')
+  if ((tf && /\baws_(?:(?:default_)?security_group(?:_rule)?|vpc_security_group_(?:ingress|egress)_rule)\b/.test(content)) ||
+      ((json || yaml) && /AWS::EC2::SecurityGroup(?:Ingress|Egress)?\b/.test(content))) add('SGBrake', tf ? 'terraform' : json ? 'cfn-json' : 'cfn-yaml')
+  if ((tf && /\baws_s3_bucket(?:\b|_)/.test(content)) || ((json || yaml) && /AWS::S3::Bucket(?:Policy)?\b/.test(content))) {
+    add('S3Guard', tf ? 'terraform' : json ? 'cfn-json' : 'cfn-yaml')
+  } else if (json && /"s3:/.test(content)) add('S3Guard', 's3-policy')
+  if (json && /"Statement"\s*:/.test(content) && /"Effect"\s*:/.test(content)) add('IAMLeast', 'iam-json')
+  else if (tf && /\b(?:aws_iam_(?:(?:role_|user_|group_)?policy|policy_document)|iam_policy_document)\b/.test(content)) add('IAMLeast', 'terraform')
+  if (json && /"resource_changes"\s*:/.test(content) && /"(?:terraform_version|format_version)"\s*:/.test(content)) add('PlanBrake', 'plan')
+  if (/^dockerfile|\.dockerfile$/.test(name)) add('KubeGate', 'dockerfile')
+  else if (workload) add('KubeGate', 'kube')
+  if (kubernetes && /^[ \t]*kind:[ \t]*["']?(?:(?:Cluster)?Role(?:Binding)?|ServiceAccount)(?=[ \t\r\n#"']|$)/m.test(content)) add('RBACLint', 'rbac')
+  if (kubernetes && /^[ \t]*kind:[ \t]*["']?NetworkPolicy(?=[ \t\r\n#"']|$)/m.test(content)) add('NetPolSim', 'netpol')
+  if (sql && /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+|TRUNCATE\b|VACUUM\b|CLUSTER\b|LOCK\s+TABLE)/i.test(content)) add('DDLWatch', 'ddl')
+  if (/^pg_hba.*\.conf$/.test(name)) add('PGSec', 'pg-hba')
+  else if (/^postgresql.*\.conf$/.test(name)) add('PGSec', 'pg-config')
+  else if (sql && /\b(?:(?:CREATE|ALTER)\s+ROLE|GRANT\s+|ROW\s+LEVEL\s+SECURITY|SECURITY\s+DEFINER|ALTER\s+SYSTEM)/i.test(content)) add('PGSec', 'pg-sql')
+  if (mcpConfig || toolsJson || /^mcp.*\.json$|^claude_desktop_config(?:\.[^.]+)?\.json$/.test(name)) add('MCPGuard', 'mcp')
+  const linkedIndex = /\.(?:txt|md)$/.test(name) && /^#[ \t]+\S/m.test(content) &&
+    /^>[ \t]+\S/m.test(content) && /^[-*][ \t]+\[[^\]\r\n]+\]\(https?:\/\/[^)\r\n]+\)/m.test(content)
+  if ((!linkedIndex && /(?:prompt|agent|llm)/.test(name) && /\.(?:json|ya?ml|txt|md)$/.test(name)) ||
+      ((json || yaml) && (mcpConfig || toolsJson || /(?:^|[\s{,])["']?(?:system_prompt|systemPrompt|mcpServers)["']?\s*:/m.test(content) ||
+        (/^[ \t]*tools\s*:/m.test(content) && /^[ \t]*inputSchema\s*:/m.test(content))))) add('LLMGate', 'llm')
+  if (nginx) add('NginxSec', 'nginx')
+  const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|testdata|specs?)(?:\/|$)|(?:[._-](?:test|spec)\.|^test_)|_test\.go$/.test(path)
+  if ((direct || !testFile) && ((code && /stripe-signature|x-hub-signature|webhook-signature|svix-signature|createHmac|hmac\.new|\bwebhook\b/i.test(content)) || /^webhook[-_.].*\.json$/.test(name))) add('WebhookSec', 'webhook')
+  if (headers || name.endsWith('.csp') || name === 'vercel.json' || name === 'netlify.toml' || /^nginx.*\.conf$/.test(name) ||
+      (/\.(?:conf|nginx|toml|txt)$/.test(name) && /^[ \t]*["']?Content-Security-Policy(?:-Report-Only)?["']?[ \t]*[:=]/im.test(content)) ||
+      ((conf || name.endsWith('.nginx')) && /\badd_header\s+["']?Content-Security-Policy(?:-Report-Only)?(?:["']|\s)/i.test(content)) ||
+      (json && /"Content-Security-Policy(?:-Report-Only)?"\s*:/i.test(content))) add('CSPForge', 'csp')
+  if (name.endsWith('.cors') || ((headers || json || yaml || conf || code || /\.(?:nginx|toml|txt)$/.test(name)) && /Access-Control-Allow-Origin|\bcors\s*\(/i.test(content))) add('CORSGate', 'cors')
+  if (name.endsWith('.jwt') || /\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\./.test(content)) add('JWTLint', 'jwt')
+  else if (json && /"keys"\s*:/.test(content) && /"kty"\s*:/.test(content)) add('JWTLint', 'jwks')
+  else if (/^jwt[-_.].*\.json$/.test(name) || /\bjwt\.verify\b|\bjsonwebtoken\b|\bjwksUri\b|\balgorithms[^\r\n]*\bnone\b/i.test(content)) add('JWTLint', 'jwt-config')
+  if (name === 'authorization-url.txt' || name.endsWith('.oauth') || (json && (/"authorization_endpoint"\s*:/.test(content) || (/"redirect_uris"\s*:/.test(content) && /"(?:client_id|grant_types)"\s*:/.test(content))))) add('OAuthLint', 'oauth')
+  if (/\.html?$/.test(name) && /<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)\s*=\s*["']https?:\/\//i.test(content)) add('SRIHash', 'html')
+  if (json && /"bomFormat"\s*:\s*"CycloneDX"|"spdxVersion"\s*:/.test(content)) add('SBOMVuln', 'sbom')
+  if (lockfile) add('LicGuard', 'lock')
+  if (/\.(?:pem|crt|cer|csr)$/.test(name) || /-----BEGIN (?:CERTIFICATE(?: REQUEST)?|[A-Z ]*PRIVATE KEY)-----/.test(content)) add('CertLint', 'pem')
+  if (cronjob) add('CronLint', 'cronjob')
+  else if (workflows && /^[ \t]*schedule\s*:/m.test(content)) add('CronLint', 'workflow-cron')
+  else if (name.endsWith('.timer')) add('CronLint', 'timer')
+  else if (/^crontab|\.cron$/.test(name) || (/cron/.test(name) && !code && /^[ \t]*(?:@\w+|[\d*/,-]+[ \t]+[\d*/,-]+[ \t]+\S+[ \t]+\S+[ \t]+\S+)[ \t]+\S/m.test(content))) add('CronLint', 'cron')
+  if (/^\.env(?:\.|$)/.test(name) || (name.startsWith('.env') && /^[ \t]*(?:export[ \t]+)?[A-Za-z_]\w*[ \t]*=/m.test(content))) add('EnvGuard', 'dotenv')
+  else if (/^(?:docker-)?compose.*\.ya?ml$/.test(name)) add('EnvGuard', 'compose')
+  else if (kubernetes && (/^[ \t]*env[ \t]*:/m.test(content) || /^[ \t]*kind:[ \t]*["']?ConfigMap(?=[ \t\r\n#"']|$)/m.test(content))) add('EnvGuard', 'kube-env')
+  if (/\.zone$|dns.*\.txt$/.test(name) || (name.endsWith('.txt') && /v=(?:spf1|DMARC1|DKIM1)\b/i.test(content))) add('DMARCLint', 'dns')
+  if ((json && /"openapi"\s*:\s*"3\.[01](?:\.|["-])/.test(content)) || (yaml && /^openapi\s*:\s*["']?3\.[01](?:\.|\s|$)/m.test(content))) add('SpecDiff', 'openapi')
+  if (name.endsWith('.proto')) add('ProtoDiff', 'proto')
+  return results
+}

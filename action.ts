@@ -1,29 +1,46 @@
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { format } from './src/formatters.ts'
-import { scan } from './src/scanner.ts'
-import { fails, parseOnly } from './src/rules.ts'
+import { fails, formatReport, parseEngineList, parseThreshold } from './src/core/index.ts'
+import { scanPaths } from './src/fs-scanner.ts'
 
-const env = process.env
-const results = scan(env.BOREA_PATH, env.BOREA_ONLY ? parseOnly(env.BOREA_ONLY) : undefined)
-const sarif = join(mkdtempSync(join(env.RUNNER_TEMP!, 'borea-')), 'report.sarif')
-writeFileSync(sarif, format(results, 'sarif'))
-appendFileSync(env.GITHUB_OUTPUT!, `count=${results.length}\nsarif=${sarif}\n`)
-const blocked = fails(results, env.BOREA_FAIL ?? 'high')
-console.log(`Borea: ${results.length} findings. SARIF: ${sarif}`)
-const repo = env.GITHUB_REPOSITORY
-const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH!, 'utf8'))
-const pr = event.pull_request
-const ref = pr?.head.sha ?? env.GITHUB_SHA
-const body = format(results, 'pr-comment', `${env.GITHUB_SERVER_URL}/${repo}/blob/${ref}`)
-appendFileSync(env.GITHUB_STEP_SUMMARY!, body + '\n')
-if (env.BOREA_COMMENT === 'true' && pr && pr.head.repo?.full_name === repo) {
-  const limit = 65000
-  const comment = body.length <= limit ? body : body.slice(0, body.lastIndexOf('\n', limit)) + '\n\nSee the SARIF report for the full list.'
-  const response = await fetch(`${env.GITHUB_API_URL}/repos/${repo}/issues/${pr.number}/comments`, {
-    method: 'POST', headers: { Authorization: `Bearer ${env.GH_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body: comment }),
+async function run() {
+  const env = process.env
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {}
+  const pr = event.pull_request
+  const commit = env.BOREA_CHANGED === 'true' ? (pr?.base?.sha ?? 'HEAD^') : env.BOREA_CHANGED
+  const threshold = env.BOREA_FAIL ? parseThreshold(env.BOREA_FAIL) : undefined
+  const report = scanPaths([env.BOREA_PATH || '.'], {
+    configPath: env.BOREA_CONFIG || undefined, baselinePath: env.BOREA_BASELINE || undefined,
+    only: env.BOREA_ONLY ? parseEngineList(env.BOREA_ONLY) : undefined,
+    exclude: env.BOREA_EXCLUDE ? parseEngineList(env.BOREA_EXCLUDE) : undefined,
+    changedOnly: commit && commit !== 'false' ? commit : undefined,
   })
-  if (!response.ok) throw Error(`Could not post PR comment (HTTP ${response.status}). Check pull-requests: write.`)
+  if (report.parseError) throw Error(report.parseError)
+
+  const sarif = join(mkdtempSync(join(env.RUNNER_TEMP!, 'borea-')), 'report.sarif')
+  writeFileSync(sarif, formatReport(report, 'sarif'))
+  appendFileSync(env.GITHUB_OUTPUT!, `count=${report.summary.total}\nsarif=${sarif}\n`)
+  const annotations = formatReport(report, 'github')
+  if (annotations) console.log(annotations)
+  console.log(`Borea: ${report.summary.total} active findings, ${report.suppressedCount} suppressed. SARIF: ${sarif}`)
+  const body = formatReport(report, 'markdown')
+  appendFileSync(env.GITHUB_STEP_SUMMARY!, `${body}\n`)
+
+  const repo = env.GITHUB_REPOSITORY
+  if (env.BOREA_COMMENT === 'true' && pr?.head?.repo?.full_name === repo && Number.isSafeInteger(pr?.number)) {
+    const limit = 64000
+    const text = body.length <= limit ? body : `${body.slice(0, Math.max(0, body.lastIndexOf('\n', limit)))}\n\nSee the SARIF report for the full list.`
+    const response = await fetch(`${env.GITHUB_API_URL}/repos/${repo}/issues/${pr.number}/comments`, {
+      method: 'POST', headers: { Authorization: `Bearer ${env.GH_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: text }), signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) throw Error(`Could not post PR comment (HTTP ${response.status}). Check pull-requests: write.`)
+  }
+  if (fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
 }
-if (blocked) process.exitCode = 2
+
+try { await run() }
+catch (error) {
+  console.error('borea:', (error instanceof Error ? error.message : 'Action failed.').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' '))
+  process.exitCode = 1
+}

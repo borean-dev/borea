@@ -1,0 +1,278 @@
+import { explainRule, listRules } from './catalog.ts'
+import { isSuppressed, severities } from './types.ts'
+import type { Finding, RuleInfo, ScanResult, Severity } from './types.ts'
+import { VERSION } from './version.ts'
+
+export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github'] as const
+export type ReportFormat = typeof reportFormats[number]
+
+export interface FormatOptions {
+  sources?: ReadonlyMap<string, string>
+  color?: boolean
+  baseUrl?: string
+  context?: string
+}
+
+const toolName = 'Borea DevSecOps'
+const defaultDocs = 'https://github.com/borean-dev/borea'
+const colors: Record<Severity, number> = { critical: 31, high: 31, medium: 33, low: 36, info: 34 }
+const unsafeControl = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
+const escapeControl = (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
+const safeControls = (value: string) => value.replace(unsafeControl, escapeControl)
+const oneLine = (value: string) => safeControls(value).replace(/[\t\r\n\u2028\u2029]/g, escapeControl)
+const markup = (value: string) => safeControls(value).replace(/[\uD800-\uDFFF\uFFFE\uFFFF&<>"']/gu, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '\uFFFE': '\uFFFD', '\uFFFF': '\uFFFD',
+}[char] ?? '\uFFFD'))
+const xmlAttr = (value: string) => markup(value).replace(/[\t\r\n]/g, char => `&#${char.charCodeAt(0)};`)
+const md = (value: string) => oneLine(value).replace(/[!-/:-@\[-`{-~]/g, char => `&#${char.charCodeAt(0)};`)
+
+function docsUrl(baseUrl?: string): string {
+  try {
+    const url = new URL(baseUrl ?? defaultDocs)
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+      ? url.href
+      : defaultDocs
+  } catch {
+    return defaultDocs
+  }
+}
+
+function location(finding: Finding): string {
+  return `${finding.file}:${finding.line}${finding.column === undefined ? '' : `:${finding.column}`}`
+}
+
+function summaryText(result: ScanResult): string {
+  const { summary, suppressedCount } = result
+  return `${summary.total} active (${severities.map(severity => `${summary[severity]} ${severity}`).join(', ')}), ${suppressedCount} suppressed`
+}
+
+// Show only recognizable configuration syntax. Unrecognized values, literals and
+// comments may contain credentials even if their field names look harmless.
+const safeSourceLines = [
+  /^\s*(?:privileged|allowPrivilegeEscalation|runAsNonRoot|readOnlyRootFilesystem|BlockPublicAcls|BlockPublicPolicy|IgnorePublicAcls|RestrictPublicBuckets)\s*[:=]\s*(?:true|false)\s*[,;]?\s*$/i,
+  /^\s*(?:permissions\s*:\s*(?:read-all|write-all)?|(?:contents|issues|packages|pull-requests|id-token)\s*:\s*(?:none|read|write))\s*$/,
+  /^\s*(?:-\s*)?uses:\s*actions\/(?:checkout|setup-node|setup-python|upload-artifact|download-artifact)@v\d{1,3}(?:\.\d{1,3}){0,2}\s*$/,
+  /^\s*(?:host(?:ssl|nossl)?\s+all\s+all\s+(?:all|0\.0\.0\.0\/0|::\/0)|local\s+all\s+all)\s+(?:trust|md5|scram-sha-256|reject)\s*$/,
+  /^\s*(?:access-control-allow-origin\s*:\s*\*|(?:autoindex|server_tokens)\s+(?:on|off|build)\s*;)\s*$/i,
+  /^\s*ssl_protocols(?:\s+(?:SSLv[23]|TLSv1(?:\.[0-3])?))+\s*;\s*$/i,
+  /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?[A-Za-z_]\w*\s+ON\s+[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?\s*\([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\)\s*;\s*$/i,
+]
+const sensitiveEngines: Partial<Record<Finding['engine'], true>> = { EnvGuard: true, CertLint: true, JWTLint: true, PlanBrake: true }
+
+function frame(finding: Finding, raw: string): string[] {
+  const hidden = sensitiveEngines[finding.engine] || !safeSourceLines.some(pattern => pattern.test(raw))
+  const line = hidden ? '[source omitted]' : oneLine(raw.replace(/\t/g, '    '))
+  const width = String(finding.line).length
+  const col = hidden ? 0 : raw.slice(0, Math.max(0, (finding.column ?? 1) - 1)).replace(/\t/g, '    ').length
+  return [`${' '.repeat(width)} |`, `${finding.line} | ${line}`, `${' '.repeat(width)} | ${' '.repeat(col)}^`]
+}
+
+function text(result: ScanResult, options: FormatOptions): string {
+  const out: string[] = []
+  const sourceLines = new Map<string, string[]>()
+  if (options.context) out.push(oneLine(options.context), '')
+  if (result.parseError) out.push(`error: ${oneLine(result.parseError)}`, '')
+  for (const finding of result.findings) {
+    if (isSuppressed(finding)) continue
+    const tag = `[${finding.severity}]`
+    const display = options.color ? `\x1b[${colors[finding.severity]}m${tag}\x1b[0m` : tag
+    out.push(`${display} ${oneLine(`${finding.title} (${finding.engine}/${finding.ruleId})`)}`, ` --> ${oneLine(location(finding))}`)
+    if (options.sources && !sensitiveEngines[finding.engine]) {
+      let lines = sourceLines.get(finding.file)
+      if (!lines) {
+        const source = options.sources.get(finding.file)
+        if (source !== undefined) {
+          lines = source.split(/\r\n|[\r\n]/)
+          sourceLines.set(finding.file, lines)
+        }
+      }
+      const raw = lines?.[finding.line - 1]
+      if (raw !== undefined) out.push(...frame(finding, raw))
+    } else if (options.sources?.has(finding.file)) {
+      out.push(...frame(finding, ''))
+    }
+    out.push(`  = ${oneLine(finding.message)}`, `  = fix: ${oneLine(finding.fix)}`, '')
+  }
+  out.push(summaryText(result))
+  return out.join('\n')
+}
+
+function annotationLevel(severity: Severity): 'error' | 'warning' | 'note' {
+  if (severity === 'critical' || severity === 'high') return 'error'
+  return severity === 'info' ? 'note' : 'warning'
+}
+
+function artifactUri(file: string): string {
+  const path = file.replace(/\\/g, '/').replace(/[\uD800-\uDFFF]/gu, '\uFFFD')
+  const encode = (value: string) => value.split('/').map(encodeURIComponent).join('/')
+  if (/^[A-Za-z]:\//.test(path)) return `file:///${path.slice(0, 2)}${encode(path.slice(2))}`
+  if (path.startsWith('/')) return `file://${encode(path)}`
+  return encode(path || '.')
+}
+
+let sarifCatalog: ReadonlyMap<string, RuleInfo> | undefined
+
+function sarif(result: ScanResult, options: FormatOptions): string {
+  const indices = new Map<string, number>()
+  const rules = []
+  const results = []
+  for (const finding of result.findings) {
+    // Qualify IDs so distinct engines can safely use the same native rule ID.
+    const id = `${finding.engine}/${finding.ruleId}`
+    let ruleIndex = indices.get(id)
+    if (ruleIndex === undefined) {
+      ruleIndex = rules.length
+      indices.set(id, ruleIndex)
+      sarifCatalog ??= new Map(listRules().map(rule => [`${rule.engine}/${rule.id}`, rule]))
+      const info = sarifCatalog.get(id) ?? explainRule(finding.ruleId, finding.engine)
+      const cwe = info?.cwe ?? finding.cwe
+      rules.push({
+        id,
+        name: finding.ruleId,
+        shortDescription: { text: info?.title ?? finding.title },
+        fullDescription: { text: info?.summary || finding.title },
+        helpUri: docsUrl(info?.url ?? finding.url),
+        help: { text: info?.fix || finding.fix || finding.title },
+        properties: { tags: [finding.engine, info?.category ?? finding.category, ...(cwe ? [cwe] : [])] },
+      })
+    }
+    results.push({
+      ruleId: id,
+      ruleIndex,
+      level: annotationLevel(finding.severity),
+      message: { text: finding.message },
+      locations: [{ physicalLocation: {
+        artifactLocation: { uri: artifactUri(finding.file) },
+        region: { startLine: finding.line, startColumn: finding.column },
+      } }],
+      partialFingerprints: { boreaFingerprint: finding.fingerprint },
+      ...(finding.suppressed && isSuppressed(finding) && { suppressions: [{
+        kind: finding.suppressed.reason === 'baseline' ? 'external' : 'inSource',
+        status: 'accepted', justification: finding.suppressed.reason,
+        properties: { expires: finding.suppressed.expires },
+      }] }),
+    })
+  }
+  return JSON.stringify({
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: { driver: { name: toolName, semanticVersion: VERSION, informationUri: docsUrl(options.baseUrl), rules } },
+      invocations: [{ executionSuccessful: !result.parseError, ...(result.parseError && {
+        toolExecutionNotifications: [{ level: 'error', message: { text: result.parseError } }],
+      }) }],
+      results,
+      properties: { summary: result.summary, suppressedCount: result.suppressedCount, context: options.context },
+    }],
+  }, null, 2)
+}
+
+function markdown(result: ScanResult, options: FormatOptions): string {
+  const out = [`## ${toolName}`, '', summaryText(result)]
+  if (options.context) out.push('', md(options.context))
+  if (result.parseError) out.push('', `**Scan error:** ${md(result.parseError)}`)
+  const bySeverity = new Map<Severity, Finding[]>()
+  const engines = new Map<string, number>()
+  for (const finding of result.findings) {
+    if (isSuppressed(finding)) continue
+    const group = bySeverity.get(finding.severity)
+    if (group) group.push(finding)
+    else bySeverity.set(finding.severity, [finding])
+    engines.set(finding.engine, (engines.get(finding.engine) ?? 0) + 1)
+  }
+  for (const severity of severities) {
+    const findings = bySeverity.get(severity)
+    if (!findings) continue
+    out.push('', `### ${severity[0]!.toUpperCase()}${severity.slice(1)}`, '', '| Location | Engine / rule | Finding | Fix |', '| --- | --- | --- | --- |')
+    for (const finding of findings) {
+      out.push(`| ${md(location(finding))} | ${md(`${finding.engine}/${finding.ruleId}`)} | ${md(finding.message)} | ${md(finding.fix)} |`)
+    }
+  }
+  if (engines.size) {
+    out.push('', '### By engine', '', '| Engine | Active findings |', '| --- | ---: |')
+    for (const [engine, count] of [...engines].sort(([a], [b]) => a.localeCompare(b))) out.push(`| ${md(engine)} | ${count} |`)
+  }
+  const link = docsUrl(options.baseUrl).replace(/[<>()]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+  out.push('', '`brew install borean-dev/tap/borea` · [Documentation](<' + link + '>)')
+  return out.join('\n')
+}
+
+function html(result: ScanResult, options: FormatOptions): string {
+  const out = [`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${toolName} audit report</title>
+<style>
+:root{color-scheme:light;--paper:#F4F3EE;--card:#FFFFFF;--ink:#141615;--accent:#C2410C}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:68rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header{border-block-start:.35rem solid var(--accent);padding-block:1rem}
+h1,h2,p{margin:.25rem 0 .75rem}h1{font-size:clamp(1.75rem,5vw,3rem)}h2{font-size:1.2rem}.counts{display:flex;flex-wrap:wrap;gap:.6rem;margin:0;padding:0;list-style:none}
+.counts li,article{background:var(--card);border:1px solid #D7D5CD;padding:.75rem 1rem}article{margin-block:1rem;overflow-wrap:anywhere;white-space:pre-wrap}article>*{white-space:normal}.detail{white-space:pre-wrap}
+.tag,a{color:var(--accent)}.tag{font-weight:700;text-transform:uppercase}footer{margin-top:2rem}code{overflow-wrap:anywhere}
+</style></head><body><main><header>
+<p class="tag">Audit report · v${VERSION}</p><h1>${toolName}</h1>`]
+  if (options.context) out.push(`<p class="detail">${markup(options.context)}</p>`)
+  out.push(`<p>${summaryText(result)}</p><ul class="counts" aria-label="Active finding counts">${severities.map(severity => `<li><strong>${result.summary[severity]}</strong> ${severity}</li>`).join('')}</ul></header>`)
+  if (result.parseError) out.push(`<p class="detail"><strong>Scan error:</strong> ${markup(result.parseError)}</p>`)
+  for (const finding of result.findings) {
+    const waiver = finding.suppressed
+    const note = waiver ? `<p class="detail"><strong>${waiver.expired ? 'Expired waiver' : 'Suppressed'}:</strong> ${markup(waiver.reason)}${waiver.expires ? ` (${waiver.expired ? 'expired' : 'expires'} ${markup(waiver.expires)})` : ''}</p>` : ''
+    out.push(`<article><p><span class="tag">${finding.severity}</span> · ${markup(`${finding.engine}/${finding.ruleId}`)}</p><h2>${markup(finding.title)}</h2><p><code>${markup(location(finding))}</code></p><p class="detail">${markup(finding.message)}</p><p class="detail"><strong>Fix:</strong> ${markup(finding.fix)}</p>${note}</article>`)
+  }
+  out.push(`<footer><a href="${markup(docsUrl(options.baseUrl))}">Documentation</a></footer></main></body></html>`)
+  return out.join('\n')
+}
+
+function junit(result: ScanResult, options: FormatOptions): string {
+  const failures = result.findings.length - result.suppressedCount
+  const errors = result.parseError ? 1 : 0
+  const skipped = result.findings.length - failures
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuite name="${xmlAttr(options.context || toolName)}" tests="${result.findings.length + errors}" failures="${failures}" errors="${errors}" skipped="${skipped}">`,
+    `  <properties><property name="version" value="${VERSION}"/><property name="suppressedCount" value="${result.suppressedCount}"/></properties>`]
+  if (result.parseError) out.push(`  <testcase classname="Borea" name="Scan input"><error message="${xmlAttr(result.parseError)}">${markup(result.parseError)}</error></testcase>`)
+  for (const finding of result.findings) {
+    const outcome = finding.suppressed && isSuppressed(finding)
+      ? `<skipped message="${xmlAttr(finding.suppressed.reason)}"/>`
+      : `<failure type="${finding.severity}" message="${xmlAttr(finding.message)}">${markup(`${location(finding)}\n${finding.message}\nFix: ${finding.fix}`)}</failure>`
+    out.push(`  <testcase classname="${xmlAttr(finding.engine)}" name="${xmlAttr(`${finding.ruleId}: ${finding.title} (${location(finding)})`)}">${outcome}</testcase>`)
+  }
+  out.push('</testsuite>')
+  return out.join('\n')
+}
+
+function commandText(value: string): string {
+  return safeControls(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/[\u2028\u2029]/g, escapeControl)
+}
+
+function commandProperty(value: string): string {
+  return commandText(value).replace(/:/g, '%3A').replace(/,/g, '%2C')
+}
+
+function github(result: ScanResult): string {
+  const out: string[] = []
+  if (result.parseError) out.push(`::error title=Scan input::${commandText(result.parseError)}`)
+  for (const finding of result.findings) {
+    if (isSuppressed(finding)) continue
+    const level = annotationLevel(finding.severity)
+    const title = commandProperty(`${finding.engine}/${finding.ruleId}: ${finding.title}`)
+    const col = finding.column === undefined ? '' : `,col=${finding.column}`
+    const message = commandText(`${finding.message}${finding.fix ? `\nFix: ${finding.fix}` : ''}`)
+    out.push(`::${level === 'note' ? 'notice' : level} file=${commandProperty(finding.file)},line=${finding.line}${col},title=${title}::${message}`)
+  }
+  return out.join('\n')
+}
+
+export function formatReport(result: ScanResult, format: ReportFormat = 'text', options: FormatOptions = {}): string {
+  switch (format) {
+    case 'text': return text(result, options)
+    case 'json': return JSON.stringify({
+      version: VERSION, summary: result.summary, findings: result.findings, suppressedCount: result.suppressedCount, parseError: result.parseError,
+      ...('changes' in result && 'engine' in result && { engine: result.engine, changes: result.changes }),
+    }, null, 2)
+    case 'sarif': return sarif(result, options)
+    case 'markdown': return markdown(result, options)
+    case 'html': return html(result, options)
+    case 'junit': return junit(result, options)
+    case 'github': return github(result)
+  }
+}

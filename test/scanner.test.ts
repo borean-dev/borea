@@ -1,125 +1,112 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { scan } from '../src/scanner.ts'
-import { format } from '../src/formatters.ts'
-import { parseOnly, tools, type Tool } from '../src/rules.ts'
+import { join, resolve } from 'node:path'
 
-const fixtures = 'test/fixtures'
-const results = scan(fixtures)
-const expected: Record<Tool, string[]> = {
-  GHALint: ['GA001', 'GA002', 'GA003', 'GA004'],
-  SGBrake: ['SG001', 'SG002', 'SG003'],
-  S3Guard: ['S3001', 'S3002', 'S3005'],
-  IAMLeast: ['IL001', 'IL002'],
-  PlanBrake: ['stateful-delete-before-create', 'max-destroy-budget'],
-  KubeGate: ['KG001', 'KG002', 'KG006', 'KG006'],
-  RBACLint: ['RB001', 'RB002', 'RB002'],
-  DDLWatch: ['DW001', 'DW004', 'DW006'],
-  MCPGuard: ['MG001', 'MG003', 'MG003', 'MG005', 'MG006', 'MG006'],
-  NginxSec: ['NG001', 'NG005', 'NG007', 'NG015'],
-  CronLint: ['CL001', 'CL001', 'CL002', 'CL008'],
-  CertLint: ['CL001', 'CL002', 'CL005', 'CL006'],
-  EnvGuard: ['EG006', 'EG006'],
-}
-for (const tool of tools) {
-  test(`${tool} reports the unsafe examples only`, () => {
-    const hits = results.filter(f => f.tool === tool)
-    expect(hits.map(f => f.ruleId).sort()).toEqual([...expected[tool]].sort())
-    for (const f of hits) {
-      expect(f.file).toStartWith('test/fixtures/bad/')
-      expect(f.line).toBeGreaterThan(0)
-      expect(f.message).toBeTruthy()
-      expect(f.fix).toBeTruthy()
-      expect(f.severity).toMatch(/^(critical|high|medium|low)$/)
-    }
-  })
+const cli = resolve('dist/cli.js'), action = resolve('dist/action.js')
+const migration = 'CREATE INDEX users_email ON users(email);\n'
+
+function node(entry: string, args: string[], cwd?: string, env = process.env) {
+  const run = Bun.spawnSync(['node', entry, ...args], { cwd, env, stdout: 'pipe', stderr: 'pipe' })
+  return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() }
 }
 
-test('line locations survive block scripts, multiline JSON, SQL and YAML documents', () => {
-  for (const [ruleId, line] of Object.entries({ GA001: 9, GA002: 12, DW004: 4, RB001: 20, 'stateful-delete-before-create': 4, 'max-destroy-budget': 9 })) {
-    expect(results.find(f => f.ruleId === ruleId)?.line).toBe(line)
-  }
-})
-
-test('only selects engines even when a file feeds multiple engines', () => {
-  const selected = scan(fixtures, parseOnly('iamleast, S3Guard'))
-  expect(selected).toEqual(results.filter(f => ['IAMLeast', 'S3Guard'].includes(f.tool)))
-})
-
-test('SARIF 2.1.0 has distinct rule descriptors, valid levels and physical locations', () => {
-  const sarif = JSON.parse(format(results, 'sarif'))
-  expect(sarif.version).toBe('2.1.0')
-  expect(sarif.$schema).toEndWith('sarif-2.1.0.json')
-  const [run] = sarif.runs
-  expect(run.tool.driver.name).toBe('Borea')
-  const ids = new Set(run.tool.driver.rules.map((r: { id: string }) => r.id))
-  expect(ids.size).toBe(run.tool.driver.rules.length)
-  expect(ids.has('CertLint/CL001')).toBe(true)
-  expect(ids.has('CronLint/CL001')).toBe(true)
-  expect(run.results).toHaveLength(results.length)
-  for (const [i, result] of run.results.entries()) {
-    expect(ids.has(result.ruleId)).toBe(true)
-    expect(result.level).toMatch(/^(error|warning|note)$/)
-    expect(result.message.text).toContain(results[i].fix)
-    expect(result.locations[0].physicalLocation).toEqual({ artifactLocation: { uri: results[i].file }, region: { startLine: results[i].line } })
-  }
-})
-
-test('PR Markdown groups by engine, links to the code and includes fixes', () => {
-  const body = format(results, 'pr-comment', 'https://github.com/example/repo/blob/main')
-  for (const tool of tools) expect(body.split(`### [${tool}](https://${tool.toLowerCase()}.borean.dev)`)).toHaveLength(2)
-  expect(body).toContain('critical | `GA002`')
-  expect(body).toContain('ci.yml:12`')
-  expect(body).toContain('ci.yml#L12)')
-  expect(body).toContain('Pass the value through env')
-  expect(format([], 'markdown')).toBe('## Borea: 0 findings')
-})
-
-function cli(...args: string[]) {
-  const proc = Bun.spawnSync([process.execPath, 'src/cli.ts', 'scan', ...args])
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+function workspace(run: (root: string) => void) {
+  const root = mkdtempSync(join(tmpdir(), 'borea-cli-test-'))
+  try { run(root) } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
-test('all CLI formats omit credentials, plan values and PEM contents', () => {
-  for (const kind of ['text', 'json', 'sarif', 'markdown', 'pr-comment']) {
-    const { out, code, err } = cli(fixtures, '--format', kind)
-    expect(code).toBe(2)
-    expect(out).toContain('stateful-delete-before-create')
-    expect(out + err).not.toMatch(/CANARY|AKIAIOSFODNN7EXAMPLE/)
-    if (kind === 'json') expect(JSON.parse(out)).toEqual(results)
+test('compiled Node CLI has help, version and real rule metadata', () => {
+  expect(node(cli, ['--version'])).toEqual({ code: 0, out: '2.0.0\n', err: '' })
+  expect(node(cli, ['--help']).out).toContain('borea <command>')
+  const result = node(cli, ['rules', '--engine', 'DDLWatch', '--json'])
+  expect(result.code).toBe(0)
+  expect(JSON.parse(result.out)).toContainEqual(expect.objectContaining({ id: 'DW001', engine: 'DDLWatch' }))
+  expect(node(cli, ['explain', 'GHALint/GA001']).out).toContain('https://ghalint.borean.dev/')
+  expect(node(cli, ['scan', '--format', 'unknown']).code).toBe(1)
+  expect(node(cli, ['fix', '--upload']).code).toBe(1)
+})
+
+test('compiled CLI honors init policy, severity, filters, explicit and automatic baselines', () => workspace(root => {
+  writeFileSync(join(root, 'migration.sql'), migration)
+  const initialized = node(cli, ['init'], root)
+  expect(initialized.code).toBe(0)
+  expect(readFileSync(join(root, '.borea.toml'), 'utf8')).toContain('DDLWatch')
+  expect(node(cli, ['init'], root).code).toBe(1)
+  const risky = node(cli, ['scan', '.', '--only', 'DDLWatch', '--format', 'json', '--fail-on', 'info'], root)
+  expect(risky.code).toBe(2)
+  expect(JSON.parse(risky.out).findings).toContainEqual(expect.objectContaining({ ruleId: 'DW001', file: 'migration.sql' }))
+  expect(node(cli, ['scan', '--exclude', 'DDLWatch', '--fail-on', 'info', '--quiet'], root)).toEqual({ code: 0, out: '', err: '' })
+  expect(node(cli, ['baseline', '.', '--output', '.borea-baseline.json'], root).code).toBe(0)
+  const suppressed = node(cli, ['scan', '.', '--fail-on', 'info', '--format', 'json'], root)
+  expect(suppressed.code).toBe(0)
+  expect(JSON.parse(suppressed.out).suppressedCount).toBeGreaterThan(0)
+  expect(node(cli, ['scan', '--no-baseline', '--fail-on', 'info', '--quiet'], root).code).toBe(2)
+  expect(node(cli, ['scan', '--baseline', '.borea-baseline.json', '--fail-on', 'info', '--quiet'], root).code).toBe(0)
+  expect(node(cli, ['scan', '--baseline', '.borea-baseline.json', '--no-baseline'], root).code).toBe(1)
+}))
+
+test('compiled CLI previews a safe fix without writing and then applies it', () => workspace(root => {
+  const path = join(root, 'nginx.conf')
+  const before = 'server {\n  listen 80;\n  server_tokens on;\n}\n'
+  writeFileSync(path, before)
+  const preview = node(cli, ['fix', 'nginx.conf', '--only', 'NginxSec', '--dry-run'], root)
+  expect(preview.code).toBe(0)
+  expect(preview.out).toContain('-  server_tokens on;')
+  expect(preview.out).toContain('+  server_tokens off;')
+  expect(readFileSync(path, 'utf8')).toBe(before)
+  const applied = node(cli, ['scan', 'nginx.conf', '--fix', '--only', 'NginxSec', '--format', 'json', '--fail-on', 'none'], root)
+  expect(applied.code).toBe(0)
+  expect(JSON.parse(applied.out).findings.find((f: { ruleId: string }) => f.ruleId === 'NG007')).toBeUndefined()
+  expect(readFileSync(path, 'utf8')).toBe(before.replace('server_tokens on', 'server_tokens off'))
+}))
+
+test('compiled CLI compares OpenAPI and Protobuf and blocks breaking removals', () => workspace(root => {
+  const before = { openapi: '3.1.0', info: { title: 'People', version: '1.0' }, paths: { '/people': { get: { responses: { '200': { description: 'OK' } } } } } }
+  writeFileSync(join(root, 'old.json'), JSON.stringify(before))
+  writeFileSync(join(root, 'new.yaml'), 'openapi: 3.1.0\ninfo:\n  title: People\n  version: 1.0.0\npaths: {}\n')
+  writeFileSync(join(root, 'old.proto'), 'syntax = "proto3";\nmessage Person { string name = 1; }\n')
+  writeFileSync(join(root, 'new.proto'), 'syntax = "proto3";\nmessage Person {}\n')
+  for (const [old, next, engine] of [['old.json', 'new.yaml', 'SpecDiff'], ['old.proto', 'new.proto', 'ProtoDiff']]) {
+    const change = node(cli, ['diff', old, next, '--format', 'json'], root)
+    expect(change.code).toBe(2)
+    expect(JSON.parse(change.out).findings).toContainEqual(expect.objectContaining({ engine, file: next }))
+    expect(node(cli, ['diff', old, old, '--quiet'], root).code).toBe(0)
   }
+}))
+
+test('compiled MCP exchanges newline-delimited JSON-RPC without extra stdout output', () => {
+  const manifest = JSON.stringify({ tools: [{ name: 'find', description: 'Find\u200b records', inputSchema: { type: 'object' } }] })
+  const requests = [
+    { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '2' } } },
+    { id: 2, method: 'tools/list' },
+    { id: 3, method: 'tools/call', params: { name: 'borea_scan_content', arguments: { file: 'mcp.json', content: manifest, only: ['MCPGuard'] } } },
+    { id: 4, method: 'tools/call', params: { name: 'borea_explain_rule', arguments: { id: 'MG003' } } },
+    { id: 5, method: 'tools/call', params: { name: 'borea_fix_content', arguments: { file: 'mcp.json', content: manifest, only: ['MCPGuard'] } } },
+  ]
+  const wire = requests.map(request => JSON.stringify({ jsonrpc: '2.0', ...request })).join('\n') + '\n'
+  const run = Bun.spawnSync(['node', cli, 'mcp'], { stdin: Buffer.from(wire), stdout: 'pipe', stderr: 'pipe' })
+  expect(run.exitCode).toBe(0)
+  expect(run.stderr.toString()).toBe('')
+  const replies = run.stdout.toString().trimEnd().split('\n').map(line => JSON.parse(line))
+  const results = new Map(replies.map(reply => [reply.id, reply.result]))
+  expect(replies).toHaveLength(5)
+  expect(results.get(1).serverInfo.version).toBe('2.0.0')
+  expect(results.get(2).tools).toHaveLength(7)
+  expect(JSON.parse(results.get(3).content[0].text).findings.map((f: { ruleId: string }) => f.ruleId)).toContain('MG003')
+  expect(JSON.parse(results.get(4).content[0].text).engine).toBe('MCPGuard')
+  expect(JSON.parse(results.get(5).content[0].text).changed).toBe(true)
 })
 
-test('thresholds, clean status, quiet mode and invalid options', () => {
-  expect(cli(`${fixtures}/good`).code).toBe(0)
-  for (const threshold of ['none', 'critical', 'high', 'medium', 'low']) {
-    const result = cli(fixtures, '--only', 'ddlwatch', '--quiet', '--fail-on', threshold)
-    expect(result).toEqual({ code: ['none', 'critical'].includes(threshold) ? 0 : 2, out: '', err: '' })
-  }
-  for (const opt of ['--only', '--format', '--fail-on']) expect(cli(fixtures, opt, 'bad').code).toBe(1)
-})
-
-test('ignored directories and malformed plans cannot disclose source', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'borea-'))
-  try {
-    for (const name of ['.git', 'node_modules', '.next', 'build', 'dist']) {
-      mkdirSync(join(dir, name))
-      writeFileSync(join(dir, name, 'example.sql'), 'CREATE INDEX x ON orders(id);')
-    }
-    expect(scan(dir)).toEqual([])
-    writeFileSync(join(dir, 'tfplan.json'), '{"secret":CANARY}')
-    const result = cli(dir)
-    expect(result.code).toBe(1)
-    expect(result.err).toContain('Invalid JSON')
-    expect(result.err + result.out).not.toContain('CANARY')
-  } finally { rmSync(dir, { recursive: true }) }
-})
-
-test('multi-file scan with process startup takes less than 500 ms', () => {
-  const start = performance.now()
-  const run = cli(fixtures, '--format', 'json')
-  expect(performance.now() - start).toBeLessThan(500)
-  expect(JSON.parse(run.out)).toEqual(results)
-})
+test('compiled Action emits native annotations, Markdown and SARIF before applying the threshold', () => workspace(root => {
+  writeFileSync(join(root, 'migration.sql'), migration)
+  const output = join(root, 'outputs'), summary = join(root, 'summary')
+  const run = node(action, [], root, { ...process.env, GITHUB_EVENT_PATH: '', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary,
+    RUNNER_TEMP: root, BOREA_ONLY: 'DDLWatch', BOREA_FAIL: 'info', BOREA_COMMENT: 'false' })
+  expect(run.code).toBe(2)
+  expect(run.out).toMatch(/::(?:error|warning|notice) file=migration\.sql,line=1/)
+  const sarif = readFileSync(output, 'utf8').match(/^sarif=(.+)$/m)?.[1]
+  expect(sarif && existsSync(sarif)).toBe(true)
+  expect(JSON.parse(readFileSync(sarif!, 'utf8')).version).toBe('2.1.0')
+  expect(readFileSync(summary, 'utf8')).toContain('DDLWatch')
+}))

@@ -1,0 +1,97 @@
+--- a/src/vendor/mcpguard/index.ts
++++ b/src/vendor/mcpguard/index.ts
+@@ -45,19 +45,18 @@
+   return true;
+ }
+ 
+-export async function scan(input: unknown, baseline?: Lock): Promise<Report> {
+-  if (baseline !== undefined) validateLock(baseline);
++type ToolDefinition = { server: string; tool: string; path: string; value: Record<string, unknown> };
++type LockTracking = { lock: Lock; definitions: ToolDefinition[] };
++
++function analyze(input: unknown, tracking?: LockTracking) {
+   const { value, span } = source(typeof input === 'string' ? input : JSON.stringify(input));
+   const findings: Finding[] = [];
+-  const lock: Lock = { version: 1, algorithm: 'sha256', servers: Object.create(null) };
+   const servers = new Set<string>(), names = new Set<string>();
+-  const pending: Promise<string>[] = [];
+-  const definitions: { server: string; tool: string; path: string }[] = [];
+-  let server = 'default', tool = '', recognized = false;
+-  function flag(ruleId: string, path: string, key = false, range?: [number, number], detail = '') {
++  let server = 'default', tool = '', toolsScanned = 0, recognized = false;
++  function flag(ruleId: string, path: string, key = false, range?: [number, number], detail = '', serverName = server, toolName = tool) {
+     if (findings.length >= 5000) throw Error('Too many findings; split the manifest');
+     const rule = byId.get(ruleId)!;
+-    findings.push({ ruleId, severity: rule.severity, message: rule.title + detail, server, tool, path, ...span(path, key, range) });
++    findings.push({ ruleId, severity: rule.severity, message: rule.title + detail, server: serverName, tool: toolName, path, ...span(path, key, range) });
+   }
+   function matches(id: string, path: string, raw: string, pattern: RegExp, key = false, text = raw) {
+     // Map matches in stripped descriptions back to the decoded JSON string.
+@@ -106,10 +105,10 @@
+     if (!Array.isArray(list)) throw Error('Expected a tools array');
+     recognized = true;
+     servers.add(server);
+-    lock.servers[server] ??= Object.create(null);
++    if (tracking) tracking.lock.servers[server] ??= Object.create(null);
+     list.forEach((t, i) => {
+       if (!object(t) || typeof t.name !== 'string' || !t.name.trim() || t.name.length > 256) throw Error('Expected a named MCP tool');
+-      if (pending.length >= 5000) throw Error('Too many tools');
++      if (++toolsScanned > 5000) throw Error('Too many tools');
+       const p = child(path, i), namePath = child(p, 'name');
+       tool = t.name;
+       const name = tool, normalized = name.replace(invisibleRuns, '').normalize('NFKC').toLowerCase();
+@@ -126,8 +125,7 @@
+       const a = object(t.annotations) ? t.annotations : {};
+       const destructive = shell || (file && /\b(?:write|remove|delete|move|edit|overwrite)\b/i.test(op));
+       if ((shell || file || network) && (['readOnlyHint','destructiveHint','openWorldHint'].some(k => typeof a[k] !== 'boolean') || (destructive && a.destructiveHint !== true))) flag('MG007', namePath);
+-      definitions.push({ server, tool, path: namePath });
+-      pending.push(sha256(canonical(t)));
++      tracking?.definitions.push({ server, tool, path: namePath, value: t });
+       tool = '';
+     });
+   }
+@@ -173,19 +171,33 @@
+     }
+   }
+   if (!recognized) throw Error('Expected tools/list, mcpServers or MCP extension manifest');
+-  const hashes = await Promise.all(pending);
+-  definitions.forEach((definition, i) => {
+-    ({ server, tool } = definition);
++  return { findings, servers, flag };
++}
++
++const compareFindings = (a: Finding, b: Finding) => a.start - b.start || a.ruleId.localeCompare(b.ruleId);
++
++export function scanFindings(input: unknown): Finding[] {
++  return analyze(input).findings.sort(compareFindings);
++}
++
++export async function scan(input: unknown, baseline?: Lock): Promise<Report> {
++  if (baseline !== undefined) validateLock(baseline);
++  const lock: Lock = { version: 1, algorithm: 'sha256', servers: Object.create(null) };
++  const definitions: ToolDefinition[] = [];
++  const { findings, servers, flag } = analyze(input, { lock, definitions });
++  const hashes = await Promise.all(definitions.map(({ value }) => sha256(canonical(value))));
++  for (const [i, { server, tool, path }] of definitions.entries()) {
+     lock.servers[server][tool] = hashes[i];
+-    if (!baseline) return;
++    if (!baseline) continue;
+     const previous = Object.hasOwn(baseline.servers, server) ? baseline.servers[server] : undefined;
+-    if (!previous || !Object.hasOwn(previous, tool)) flag('MG013', definition.path, false, undefined, ': added');
+-    else if (previous[tool] !== hashes[i]) flag('MG013', definition.path, false, undefined, ': changed');
+-  });
+-  if (baseline) for (const [id, pinned] of Object.entries(baseline.servers)) {
+-    server = id;
+-    for (tool of Object.keys(pinned)) if (!Object.hasOwn(lock.servers[id] ?? {}, tool)) flag('MG013', '', false, undefined, ': removed');
++    if (!previous || !Object.hasOwn(previous, tool)) flag('MG013', path, false, undefined, ': added', server, tool);
++    else if (previous[tool] !== hashes[i]) flag('MG013', path, false, undefined, ': changed', server, tool);
+   }
+-  return { findings: findings.sort((a,b) => a.start - b.start || a.ruleId.localeCompare(b.ruleId)), lock, tools: pending.length, servers: [...servers] };
++  if (baseline) {
++    for (const [server, pinned] of Object.entries(baseline.servers)) {
++      for (const tool of Object.keys(pinned)) if (!Object.hasOwn(lock.servers[server] ?? {}, tool)) flag('MG013', '', false, undefined, ': removed', server, tool);
++    }
++  }
++  return { findings: findings.sort(compareFindings), lock, tools: definitions.length, servers: [...servers] };
+ }
+ export const fails = (report: Report, threshold: Severity) => report.findings.some(f => levels.indexOf(f.severity) <= levels.indexOf(threshold));

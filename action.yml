@@ -1,21 +1,36 @@
-name: Borea scan
-description: Check repository configuration and migrations before merge.
+name: Borea DevSecOps
+description: Scan repository configuration, contracts and migrations before merge.
 inputs:
   path:
     description: File or directory to scan
     default: '.'
   fail-on:
-    description: Minimum severity to block the job, or none
-    default: high
+    description: Minimum severity to block the job, or none (overrides repository policy)
+    default: ''
   only:
-    description: Comma-separated engine names
+    description: Comma-separated engines to include
+    default: ''
+  exclude:
+    description: Comma-separated engines to exclude
+    default: ''
+  changed-only:
+    description: 'False for all files, true for changes against the PR base, or a Git ref'
+    default: 'false'
+  baseline:
+    description: Baseline path; leave blank to discover .borea-baseline.json
+    default: ''
+  config:
+    description: Policy path; leave blank to discover .borea.toml or .borea.json
     default: ''
   comment-pr:
     description: Post the report on a pull request from this repository
     default: 'false'
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning
+    default: 'false'
 outputs:
   findings-count:
-    description: Number of findings at all severities
+    description: Number of active findings at all severities
     value: ${{ steps.scan.outputs.count }}
   sarif-file:
     description: Absolute path to the SARIF 2.1.0 report
@@ -26,12 +41,26 @@ runs:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: '24'
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: '1.5.0'
+    - shell: bash
+      run: bun "$GITHUB_ACTION_PATH/build.ts"
     - id: scan
       shell: bash
       env:
         BOREA_PATH: ${{ inputs.path }}
         BOREA_FAIL: ${{ inputs.fail-on }}
         BOREA_ONLY: ${{ inputs.only }}
+        BOREA_EXCLUDE: ${{ inputs.exclude }}
+        BOREA_CHANGED: ${{ inputs.changed-only }}
+        BOREA_BASELINE: ${{ inputs.baseline }}
+        BOREA_CONFIG: ${{ inputs.config }}
         BOREA_COMMENT: ${{ inputs.comment-pr }}
         GH_TOKEN: ${{ github.token }}
-      run: node "$GITHUB_ACTION_PATH/action.ts"
+      run: node "$GITHUB_ACTION_PATH/dist/action.js"
+    - if: ${{ always() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif != '' }}
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif }}
+        category: borea
