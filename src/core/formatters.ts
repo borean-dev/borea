@@ -1,12 +1,12 @@
 import { adapters, explainRule, listRules } from './catalog.ts'
-import { complianceFrameworks, complianceTags, selectCompliance } from './compliance.ts'
+import { complianceFrameworks, complianceTags, controlNames, selectCompliance } from './compliance.ts'
 import type { ComplianceFramework } from './compliance.ts'
 import { summarizeCompliance } from './compliance-summary.ts'
 import { isSuppressed, severities } from './types.ts'
 import type { Finding, RuleInfo, ScanResult, Severity } from './types.ts'
 import { VERSION } from './version.ts'
 
-export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent'] as const
+export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid'] as const
 export type ReportFormat = typeof reportFormats[number]
 
 export interface FormatOptions {
@@ -15,7 +15,7 @@ export interface FormatOptions {
   baseUrl?: string
   context?: string
   compliance?: readonly ComplianceFramework[]
-  /** Optional host-provided time for the evidence packet. */
+  /** Optional host-provided time for evidence reports. */
   generatedAt?: Date
 }
 
@@ -212,7 +212,7 @@ function markdown(result: ScanResult, options: FormatOptions): string {
 
 function evidencePacket(result: ScanResult, frameworks: readonly ComplianceFramework[], generatedAt: Date): string {
   const timestamp = generatedAt.toISOString()
-  const out = ['<section aria-labelledby="compliance"><h2 id="compliance">Auditor-Ready Compliance Evidence Packet</h2>',
+  const out = ['<section aria-labelledby="compliance"><h2 id="compliance">Compliance Evidence Packet</h2>',
     `<p>Borea version ${VERSION} · Generated <time datetime="${timestamp}">${timestamp}</time></p>`,
     '<p>PASS means the enabled checks in the scanned scope had no active findings for that control. This report is not a certification or an assessment of the full framework.</p>']
   for (const { name, controls } of summarizeCompliance(result, frameworks)) {
@@ -295,13 +295,98 @@ function github(result: ScanResult): string {
   return out.join('\n')
 }
 
+const liveMcpDrift = {
+  title: 'Live MCP tool definition drift',
+  summary: 'The live MCP tools do not match the approved lockfile.',
+  fix: 'Block tool use and review the inventory and definitions against the approved lockfile. Update the lockfile only after approval.',
+}
+
+function isLiveMcpDrift({ engine, ruleId, severity, compliance }: Finding): boolean {
+  // A policy override can promote a static missing-annotations finding to critical.
+  return engine === 'MCPGuard' && ruleId === 'MG007' && severity === 'critical' && compliance.owaspLlm?.includes('LLM03:2025') === true
+}
+
+function collectTaxonomy(
+  ids: readonly string[] | undefined, names: Readonly<Record<string, string>>, aggregate: Set<string>, tags: string[],
+) {
+  if (!ids) return
+  for (const id of ids) if (Object.hasOwn(names, id)) {
+    aggregate.add(id)
+    tags.push(id)
+  }
+}
+
+// AVID 0.3.3 report envelope with Borea findings and OWASP tags as extensions.
+// https://avidml.org/avidtools/reference/report
+function avid(result: ScanResult, options: FormatOptions): string {
+  const timestamp = (options.generatedAt ?? new Date()).toISOString()
+  const owasp = new Set<string>()
+  const atlas = new Set<string>()
+  const sep = new Set<string>()
+  const cwes = new Set<string>()
+  const findings = result.findings.map(finding => {
+    const rule = explainRule(finding.ruleId, finding.engine)
+    const drift = isLiveMcpDrift(finding)
+    // Only emit known classifications and catalog titles, not paths, probe
+    // identities, raw diagnostics, fingerprints or suppression reasons.
+    const { owaspLlm, mitreAtlas, avid } = finding.compliance
+    const expiredWaiver = finding.ruleId === 'BOREA_EXPIRED_WAIVER'
+    const tags: string[] = []
+    collectTaxonomy(owaspLlm, controlNames['owasp-llm'], owasp, tags)
+    collectTaxonomy(mitreAtlas, controlNames['mitre-atlas'], atlas, tags)
+    collectTaxonomy(avid, controlNames.avid, sep, tags)
+    const cwe = finding.cwe ?? rule?.cwe
+    if (cwe && /^CWE-[1-9][0-9]{0,5}$/.test(cwe)) { cwes.add(cwe); tags.push(cwe) }
+    return {
+      engine: finding.engine,
+      ruleId: rule?.id ?? (expiredWaiver ? 'BOREA_EXPIRED_WAIVER' : undefined),
+      severity: finding.severity,
+      title: drift ? liveMcpDrift.title : rule?.title ?? (expiredWaiver ? 'Expired inline waiver' : 'Scan diagnostic'),
+      suppressed: isSuppressed(finding),
+      tags,
+    }
+  })
+  const owaspTags = [...owasp].sort()
+  const atlasTags = [...atlas].sort()
+  const sepTags = [...sep].sort()
+  const cweTags = [...cwes].sort()
+  const sepNames: Readonly<Record<string, string>> = controlNames.avid
+  return JSON.stringify({
+    data_type: 'AVID',
+    data_version: '0.3.3',
+    metadata: {
+      report_id: `BOREA-${timestamp}`, generated_at: timestamp,
+      tool: { name: toolName, version: VERSION },
+      status: result.parseError ? 'error' : result.summary.total ? 'findings' : 'clean',
+    },
+    affects: { developer: [], deployer: [], artifacts: [] },
+    problemtype: {
+      classof: 'Third-party Report', type: 'Detection',
+      description: { lang: 'eng', value: summaryText(result) },
+    },
+    impact: {
+      ...(sepTags.length && { avid: {
+        risk_domain: [...new Set(sepTags.map(id => id.startsWith('AVID-SEC-') ? 'Security' : 'Performance'))],
+        sep_view: sepTags.map(id => `${id.slice(id.lastIndexOf('-') + 1)}: ${sepNames[id]}`),
+        lifecycle_view: [],
+        taxonomy_version: '0.2',
+      } }),
+      atlas: atlasTags.map(technique => ({ technique })),
+      cwe: cweTags.map(cweId => ({ cweId })),
+      owaspLlm: owaspTags,
+      tags: [...owaspTags, ...atlasTags, ...sepTags, ...cweTags],
+    },
+    findings,
+  }, null, 2).replaceAll('\u2014', ' - ')
+}
+
 function agent(result: ScanResult, options: FormatOptions): string {
   const frameworks = options.compliance ?? complianceFrameworks
   const actions = []
   for (const finding of result.findings) {
     if (isSuppressed(finding)) continue
     const { file, line, engine, ruleId, severity } = finding
-    const rule = explainRule(ruleId, engine)
+    const rule = isLiveMcpDrift(finding) ? liveMcpDrift : explainRule(ruleId, engine)
     // Per-finding messages, fixes, and parse diagnostics can interpolate source values.
     // Use only catalog text and fixed fallback text, never snippets or waiver reasons.
     actions.push({ file, line, engine, ruleId, severity, compliance: selectCompliance(finding.compliance, frameworks),
@@ -356,5 +441,6 @@ export function formatReport(result: ScanResult, format: ReportFormat = 'text', 
     case 'junit': return junit(result, options)
     case 'github': return github(result)
     case 'agent': return agent(result, options)
+    case 'avid': return avid(result, options)
   }
 }

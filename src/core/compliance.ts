@@ -1,13 +1,25 @@
 import type { EngineName } from './engines.ts'
 
-export const complianceFrameworks = ['soc2', 'iso27001', 'hipaa', 'pci'] as const
+export const traditionalComplianceFrameworks = ['soc2', 'iso27001', 'hipaa', 'pci'] as const
+const aiComplianceFrameworks = ['owasp-llm', 'mitre-atlas', 'avid'] as const
+export const complianceFrameworks = [...traditionalComplianceFrameworks, ...aiComplianceFrameworks] as const
 export type ComplianceFramework = typeof complianceFrameworks[number]
-export type ComplianceControls = Record<ComplianceFramework, string[]>
 
-type Mapping = { readonly [F in ComplianceFramework]: readonly (keyof typeof controlNames[F])[] }
+const controlKeys = {
+  soc2: 'soc2', iso27001: 'iso27001', hipaa: 'hipaa', pci: 'pci',
+  'owasp-llm': 'owaspLlm', 'mitre-atlas': 'mitreAtlas', avid: 'avid',
+} as const satisfies Record<ComplianceFramework, string>
+
+type TraditionalFramework = typeof traditionalComplianceFrameworks[number]
+type AiFramework = typeof aiComplianceFrameworks[number]
+export type ComplianceControls = Record<TraditionalFramework, string[]> & Partial<Record<typeof controlKeys[AiFramework], string[]>>
+
+type Mapping = { readonly [F in TraditionalFramework]: readonly (keyof typeof controlNames[F])[] }
+type AiMapping = { readonly [F in AiFramework as typeof controlKeys[F]]?: readonly (keyof typeof controlNames[F])[] }
 
 export const frameworkNames: Record<ComplianceFramework, string> = {
   soc2: 'SOC 2', iso27001: 'ISO/IEC 27001:2022', hipaa: 'HIPAA Security Rule', pci: 'PCI DSS 4.0.1',
+  'owasp-llm': 'OWASP LLM Top 10 2025', 'mitre-atlas': 'MITRE ATLAS', avid: 'AVID',
 }
 
 export const controlNames = {
@@ -41,6 +53,22 @@ export const controlNames = {
     '6.5.1': 'Production change control', '7.2.1': 'Access control model',
     '7.2.2': 'Least privilege assignments', '8.3.1': 'Authentication factors for user access',
     '10.2.1': 'Active audit logs', '11.6.1': 'Payment page change and tamper detection',
+  },
+  'owasp-llm': {
+    'LLM01:2025': 'Prompt Injection', 'LLM02:2025': 'Sensitive Information Disclosure', 'LLM03:2025': 'Supply Chain',
+    'LLM05:2025': 'Improper Output Handling', 'LLM06:2025': 'Excessive Agency', 'LLM07:2025': 'System Prompt Leakage',
+    'LLM09:2025': 'Misinformation', 'LLM10:2025': 'Unbounded Consumption',
+  },
+  'mitre-atlas': {
+    'AML.T0010.005': 'AI Supply Chain Compromise: AI Agent Tool', 'AML.T0048': 'External Harms', 'AML.T0051': 'LLM Prompt Injection',
+    'AML.T0053': 'AI Agent Tool Invocation', 'AML.T0054': 'LLM Jailbreak', 'AML.T0056': 'Extract LLM System Prompt',
+    'AML.T0068': 'LLM Prompt Obfuscation', 'AML.T0077': 'LLM Response Rendering', 'AML.T0086': 'Exfiltration via AI Agent Tool Invocation',
+  },
+  avid: {
+    'AVID-SEC-S0100': 'Software Vulnerability', 'AVID-SEC-S0202': 'Software Compromise',
+    'AVID-SEC-S0300': 'Over-permissive API', 'AVID-SEC-S0301': 'Information Leak', 'AVID-SEC-S0302': 'Excessive Queries',
+    'AVID-SEC-S0400': 'Model Bypass', 'AVID-SEC-S0401': 'Bad Features', 'AVID-SEC-S0403': 'Adversarial Example',
+    'AVID-PERF-P0201': 'Resilience/ Stability',
   },
 } as const
 
@@ -108,9 +136,68 @@ const overrides: Partial<Record<EngineName, Readonly<Record<string, Mapping>>>> 
   SRIHash: { SR006: { ...integrity, soc2: ['CC6.7', ...integrity.soc2], pci: ['4.2.1', ...integrity.pci] } },
 }
 
+// OWASP relates the check to an application risk; ATLAS names a technique the
+// finding detects or exposes; AVID classifies the potential failure. Not every
+// check has a counterpart in each taxonomy. Tool swaps are software compromise,
+// not infected model files (S0201) or training data poisoning (AML.T0020).
+// https://genai.owasp.org/llm-top-10/
+// https://atlas.mitre.org/techniques/
+// https://avidml.org/taxonomy/
+const promptInjection: AiMapping = { owaspLlm: ['LLM01:2025'], mitreAtlas: ['AML.T0051'], avid: ['AVID-SEC-S0403'] }
+const obfuscatedPrompt: AiMapping = { ...promptInjection, mitreAtlas: ['AML.T0051', 'AML.T0068'] }
+const toolSupplyChain: AiMapping = { owaspLlm: ['LLM03:2025'], mitreAtlas: ['AML.T0010.005'], avid: ['AVID-SEC-S0202'] }
+const toolScope: AiMapping = { owaspLlm: ['LLM06:2025'], mitreAtlas: ['AML.T0053'], avid: ['AVID-SEC-S0300'] }
+const toolRouting: AiMapping = { ...toolScope, avid: ['AVID-SEC-S0401'] }
+const aiByEngine: Partial<Record<EngineName, Readonly<Record<string, AiMapping>>>> = {
+  MCPGuard: {
+    MG001: promptInjection,
+    MG002: { owaspLlm: ['LLM01:2025', 'LLM02:2025'], mitreAtlas: ['AML.T0051', 'AML.T0086'], avid: ['AVID-SEC-S0301'] },
+    MG003: obfuscatedPrompt,
+    MG004: { ...toolRouting, owaspLlm: ['LLM01:2025', 'LLM06:2025'], mitreAtlas: ['AML.T0051', 'AML.T0053'] },
+    MG005: { owaspLlm: ['LLM02:2025'], mitreAtlas: ['AML.T0086'], avid: ['AVID-SEC-S0301'] },
+    MG006: toolSupplyChain,
+    MG007: toolScope,
+    MG008: { owaspLlm: ['LLM02:2025'], avid: ['AVID-SEC-S0100'] },
+    MG009: { owaspLlm: ['LLM02:2025'], avid: ['AVID-SEC-S0100'] },
+    MG010: toolScope,
+    MG011: { ...toolScope, owaspLlm: ['LLM05:2025', 'LLM06:2025'] },
+    MG012: promptInjection,
+    MG013: toolSupplyChain,
+    MG014: toolRouting,
+    MG015: { owaspLlm: ['LLM05:2025'], avid: ['AVID-SEC-S0100'] },
+    MG016: obfuscatedPrompt,
+    MG017: toolRouting,
+  },
+  LLMGate: {
+    LG001: promptInjection,
+    LG002: promptInjection,
+    LG003: { owaspLlm: ['LLM07:2025'], mitreAtlas: ['AML.T0056'], avid: ['AVID-SEC-S0301'] },
+    LG004: { owaspLlm: ['LLM02:2025'], avid: ['AVID-SEC-S0301'] },
+    LG005: { owaspLlm: ['LLM05:2025'], mitreAtlas: ['AML.T0077'], avid: ['AVID-SEC-S0100'] },
+    LG006: { ...toolScope, mitreAtlas: ['AML.T0053', 'AML.T0048'] },
+    LG007: toolScope,
+    LG008: toolScope,
+    LG009: { owaspLlm: ['LLM10:2025'], avid: ['AVID-SEC-S0302'] },
+    LG010: { owaspLlm: ['LLM05:2025'], mitreAtlas: ['AML.T0053'], avid: ['AVID-SEC-S0100'] },
+    LG011: obfuscatedPrompt,
+    LG012: { owaspLlm: ['LLM09:2025'], avid: ['AVID-PERF-P0201'] },
+    LG013: promptInjection,
+    LG014: { owaspLlm: ['LLM01:2025'], mitreAtlas: ['AML.T0054'], avid: ['AVID-SEC-S0400'] },
+    LG015: promptInjection,
+    LG016: { owaspLlm: ['LLM02:2025', 'LLM05:2025'], mitreAtlas: ['AML.T0077'], avid: ['AVID-SEC-S0301'] },
+    LG017: { ...obfuscatedPrompt, owaspLlm: ['LLM01:2025', 'LLM05:2025'], avid: ['AVID-SEC-S0403', 'AVID-SEC-S0100'] },
+  },
+}
+
 export function complianceForRule(engine: EngineName, ruleId: string): ComplianceControls {
-  const entry = overrides[engine]?.[ruleId.toUpperCase()] ?? byEngine[engine]
-  return { soc2: [...entry.soc2], iso27001: [...entry.iso27001], hipaa: [...entry.hipaa], pci: [...entry.pci] }
+  const id = ruleId.toUpperCase()
+  const entry = overrides[engine]?.[id] ?? byEngine[engine]
+  const controls: ComplianceControls = { soc2: [...entry.soc2], iso27001: [...entry.iso27001], hipaa: [...entry.hipaa], pci: [...entry.pci] }
+  const ai = aiByEngine[engine]?.[id]
+  if (ai?.owaspLlm) controls.owaspLlm = [...ai.owaspLlm]
+  if (ai?.mitreAtlas) controls.mitreAtlas = [...ai.mitreAtlas]
+  if (ai?.avid) controls.avid = [...ai.avid]
+  return controls
 }
 
 export function parseComplianceFrameworks(value: string): ComplianceFramework[] {
@@ -122,10 +209,22 @@ export function parseComplianceFrameworks(value: string): ComplianceFramework[] 
   return [...new Set(items)] as ComplianceFramework[]
 }
 
-export function selectCompliance(controls: ComplianceControls, frameworks: readonly ComplianceFramework[]) {
-  return Object.fromEntries(frameworks.map(framework => [framework, controls[framework]])) as Partial<ComplianceControls>
+const noControls: readonly string[] = []
+
+export function complianceIds(controls: ComplianceControls, framework: ComplianceFramework): readonly string[] {
+  return controls[controlKeys[framework]] ?? noControls
+}
+
+export function selectCompliance(controls: ComplianceControls, frameworks: readonly ComplianceFramework[]): Partial<ComplianceControls> {
+  const selected: Partial<ComplianceControls> = {}
+  for (const framework of frameworks) {
+    const key = controlKeys[framework]
+    const ids = controls[key]
+    if (ids) selected[key] = ids
+  }
+  return selected
 }
 
 export function complianceTags(controls: ComplianceControls, frameworks: readonly ComplianceFramework[] = []) {
-  return frameworks.flatMap(framework => controls[framework].map(id => `${framework}:${id}`))
+  return frameworks.flatMap(framework => complianceIds(controls, framework).map(id => `${framework}:${id}`))
 }

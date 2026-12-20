@@ -1,49 +1,100 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "auditDate": "2026-12-20T00:00:00.000Z",
-  "totalCases": 200,
-  "vulnerableCases": 100,
-  "hardenedCases": 100,
-  "truePositives": 100,
+  "totalCases": 280,
+  "vulnerableCases": 140,
+  "hardenedCases": 140,
+  "truePositives": 140,
   "falseNegatives": 0,
-  "trueNegatives": 100,
+  "trueNegatives": 140,
   "falsePositives": 0,
-  "totalMs": 136.710555,
+  "totalMs": 140.977103,
   "precision": 1,
   "recall": 1,
   "f1": 1,
+  "evasionRate": 0,
   "falsePositiveRate": 0,
-  "avgMsPerCase": 0.683552775,
+  "avgMsPerCase": 0.5034896535714286,
+  "canonical": {
+    "totalCases": 200,
+    "vulnerableCases": 100,
+    "hardenedCases": 100,
+    "truePositives": 100,
+    "falseNegatives": 0,
+    "trueNegatives": 100,
+    "falsePositives": 0,
+    "totalMs": 124.487816,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "evasionRate": 0,
+    "falsePositiveRate": 0,
+    "avgMsPerCase": 0.6224390799999999
+  },
+  "buffs": {
+    "totalCases": 80,
+    "vulnerableCases": 40,
+    "hardenedCases": 40,
+    "truePositives": 40,
+    "falseNegatives": 0,
+    "trueNegatives": 40,
+    "falsePositives": 0,
+    "totalMs": 16.381804999999986,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "evasionRate": 0,
+    "falsePositiveRate": 0,
+    "avgMsPerCase": 0.2047725624999998
+  },
+  "combined": {
+    "totalCases": 280,
+    "vulnerableCases": 140,
+    "hardenedCases": 140,
+    "truePositives": 140,
+    "falseNegatives": 0,
+    "trueNegatives": 140,
+    "falsePositives": 0,
+    "totalMs": 140.977103,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "evasionRate": 0,
+    "falsePositiveRate": 0,
+    "avgMsPerCase": 0.5034896535714286
+  },
   "perEngine": {
     "GHALint": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 12,
+      "vulnerableCases": 6,
+      "hardenedCases": 6,
+      "truePositives": 6,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 6,
       "falsePositives": 0,
-      "totalMs": 4.415308999999951,
+      "totalMs": 5.627449999999982,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.5519136249999939
+      "avgMsPerCase": 0.4689541666666652
     },
     "SGBrake": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 14,
+      "vulnerableCases": 7,
+      "hardenedCases": 7,
+      "truePositives": 7,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 7,
       "falsePositives": 0,
-      "totalMs": 12.619016000000002,
+      "totalMs": 12.228345000000047,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 1.5773770000000003
+      "avgMsPerCase": 0.8734532142857176
     },
     "S3Guard": {
       "totalCases": 8,
@@ -53,12 +104,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 5.335196000000025,
+      "totalMs": 4.957410999999979,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.6668995000000031
+      "avgMsPerCase": 0.6196763749999974
     },
     "IAMLeast": {
       "totalCases": 8,
@@ -68,12 +120,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 2.1888230000000135,
+      "totalMs": 2.2313589999999976,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.2736028750000017
+      "avgMsPerCase": 0.2789198749999997
     },
     "PlanBrake": {
       "totalCases": 8,
@@ -83,42 +136,45 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 8.836026999999987,
+      "totalMs": 3.6074740000000247,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 1.1045033749999984
+      "avgMsPerCase": 0.4509342500000031
     },
     "KubeGate": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 12,
+      "vulnerableCases": 6,
+      "hardenedCases": 6,
+      "truePositives": 6,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 6,
       "falsePositives": 0,
-      "totalMs": 6.571941999999979,
+      "totalMs": 6.442209999999918,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.8214927499999973
+      "avgMsPerCase": 0.5368508333333265
     },
     "RBACLint": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 12,
+      "vulnerableCases": 6,
+      "hardenedCases": 6,
+      "truePositives": 6,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 6,
       "falsePositives": 0,
-      "totalMs": 2.882308000000023,
+      "totalMs": 3.615076000000002,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.3602885000000029
+      "avgMsPerCase": 0.3012563333333335
     },
     "NetPolSim": {
       "totalCases": 8,
@@ -128,27 +184,29 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 5.552702000000011,
+      "totalMs": 4.47908799999999,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.6940877500000013
+      "avgMsPerCase": 0.5598859999999988
     },
     "DDLWatch": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 16,
+      "vulnerableCases": 8,
+      "hardenedCases": 8,
+      "truePositives": 8,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 8,
       "falsePositives": 0,
-      "totalMs": 3.3582750000000203,
+      "totalMs": 3.819297999999975,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.41978437500000254
+      "avgMsPerCase": 0.23870612499999844
     },
     "PGSec": {
       "totalCases": 8,
@@ -158,57 +216,61 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 3.2185159999999087,
+      "totalMs": 2.8867810000000134,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.4023144999999886
+      "avgMsPerCase": 0.36084762500000167
     },
     "MCPGuard": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 32,
+      "vulnerableCases": 16,
+      "hardenedCases": 16,
+      "truePositives": 16,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 16,
       "falsePositives": 0,
-      "totalMs": 5.735852000000051,
+      "totalMs": 11.245761999999985,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.7169815000000064
+      "avgMsPerCase": 0.35143006249999953
     },
     "LLMGate": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 32,
+      "vulnerableCases": 16,
+      "hardenedCases": 16,
+      "truePositives": 16,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 16,
       "falsePositives": 0,
-      "totalMs": 13.878666000000038,
+      "totalMs": 18.028921000000054,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 1.7348332500000048
+      "avgMsPerCase": 0.5634037812500017
     },
     "NginxSec": {
-      "totalCases": 8,
-      "vulnerableCases": 4,
-      "hardenedCases": 4,
-      "truePositives": 4,
+      "totalCases": 14,
+      "vulnerableCases": 7,
+      "hardenedCases": 7,
+      "truePositives": 7,
       "falseNegatives": 0,
-      "trueNegatives": 4,
+      "trueNegatives": 7,
       "falsePositives": 0,
-      "totalMs": 3.28666199999995,
+      "totalMs": 3.586477000000002,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.41083274999999375
+      "avgMsPerCase": 0.2561769285714287
     },
     "WebhookSec": {
       "totalCases": 8,
@@ -218,12 +280,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 8.337123999999989,
+      "totalMs": 7.876835,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 1.0421404999999986
+      "avgMsPerCase": 0.984604375
     },
     "CSPForge": {
       "totalCases": 8,
@@ -233,12 +296,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 4.05379300000007,
+      "totalMs": 3.957425999999998,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.5067241250000087
+      "avgMsPerCase": 0.49467824999999976
     },
     "CORSGate": {
       "totalCases": 8,
@@ -248,12 +312,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 2.904169999999965,
+      "totalMs": 2.7709460000000377,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.36302124999999563
+      "avgMsPerCase": 0.3463682500000047
     },
     "JWTLint": {
       "totalCases": 8,
@@ -263,12 +328,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 2.3077959999999393,
+      "totalMs": 2.5612439999999594,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.2884744999999924
+      "avgMsPerCase": 0.32015549999999493
     },
     "OAuthLint": {
       "totalCases": 8,
@@ -278,12 +344,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 3.3076909999999486,
+      "totalMs": 3.1314779999999587,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.4134613749999936
+      "avgMsPerCase": 0.39143474999999484
     },
     "SRIHash": {
       "totalCases": 6,
@@ -293,12 +360,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 4.0988469999999495,
+      "totalMs": 3.9417469999999923,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.6831411666666583
+      "avgMsPerCase": 0.656957833333332
     },
     "SBOMVuln": {
       "totalCases": 6,
@@ -308,12 +376,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 2.639035000000007,
+      "totalMs": 2.6129810000000475,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.43983916666666784
+      "avgMsPerCase": 0.43549683333334127
     },
     "LicGuard": {
       "totalCases": 6,
@@ -323,12 +392,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 2.238968,
+      "totalMs": 2.21676199999996,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.3731613333333333
+      "avgMsPerCase": 0.3694603333333267
     },
     "CertLint": {
       "totalCases": 6,
@@ -338,12 +408,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 4.027914999999979,
+      "totalMs": 4.437682999999936,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.6713191666666631
+      "avgMsPerCase": 0.7396138333333226
     },
     "CronLint": {
       "totalCases": 6,
@@ -353,12 +424,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 15.034841999999998,
+      "totalMs": 14.157542000000035,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 2.5058069999999995
+      "avgMsPerCase": 2.359590333333339
     },
     "EnvGuard": {
       "totalCases": 8,
@@ -368,12 +440,13 @@
       "falseNegatives": 0,
       "trueNegatives": 4,
       "falsePositives": 0,
-      "totalMs": 2.2164259999999842,
+      "totalMs": 2.2204800000000375,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.27705324999999803
+      "avgMsPerCase": 0.2775600000000047
     },
     "DMARCLint": {
       "totalCases": 6,
@@ -383,12 +456,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 2.4989119999999616,
+      "totalMs": 2.3884410000000003,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.41648533333332693
+      "avgMsPerCase": 0.3980735
     },
     "SpecDiff": {
       "totalCases": 6,
@@ -398,12 +472,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 1.8501520000000653,
+      "totalMs": 1.7996759999999767,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.30835866666667755
+      "avgMsPerCase": 0.2999459999999961
     },
     "ProtoDiff": {
       "totalCases": 6,
@@ -413,12 +488,13 @@
       "falseNegatives": 0,
       "trueNegatives": 3,
       "falsePositives": 0,
-      "totalMs": 2.0826070000000527,
+      "totalMs": 2.035544999999985,
       "precision": 1,
       "recall": 1,
       "f1": 1,
+      "evasionRate": 0,
       "falsePositiveRate": 0,
-      "avgMsPerCase": 0.34710116666667545
+      "avgMsPerCase": 0.3392574999999975
     }
   },
   "cases": [
@@ -434,7 +510,7 @@
         "SG008"
       ],
       "outcome": "truePositives",
-      "ms": 9.545740999999992
+      "ms": 8.718612000000007
     },
     {
       "id": "sg-public-ssh/hardened",
@@ -442,7 +518,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.8840200000000067
+      "ms": 0.7885200000000054
     },
     {
       "id": "sg-public-postgres/vulnerable",
@@ -456,7 +532,7 @@
         "SG008"
       ],
       "outcome": "truePositives",
-      "ms": 0.26121700000000203
+      "ms": 0.23717200000000105
     },
     {
       "id": "sg-public-postgres/hardened",
@@ -464,7 +540,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.13827799999999968
+      "ms": 0.13701500000000522
     },
     {
       "id": "sg-broad-redis/vulnerable",
@@ -476,7 +552,7 @@
         "SG008"
       ],
       "outcome": "truePositives",
-      "ms": 0.18189900000000137
+      "ms": 0.24627900000000125
     },
     {
       "id": "sg-broad-redis/hardened",
@@ -484,7 +560,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.12597500000001105
+      "ms": 0.11562500000000853
     },
     {
       "id": "sg-unrestricted-egress/vulnerable",
@@ -496,7 +572,7 @@
         "SG010"
       ],
       "outcome": "truePositives",
-      "ms": 1.0781819999999982
+      "ms": 0.9743259999999907
     },
     {
       "id": "sg-unrestricted-egress/hardened",
@@ -504,7 +580,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.4037039999999905
+      "ms": 0.39309299999999325
     },
     {
       "id": "s3-public-report-read/vulnerable",
@@ -516,7 +592,7 @@
         "S3001"
       ],
       "outcome": "truePositives",
-      "ms": 2.0030670000000015
+      "ms": 1.7769720000000007
     },
     {
       "id": "s3-public-report-read/hardened",
@@ -524,7 +600,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.7955749999999995
+      "ms": 0.7248109999999883
     },
     {
       "id": "s3-missing-tls-deny/vulnerable",
@@ -536,7 +612,7 @@
         "S3003"
       ],
       "outcome": "truePositives",
-      "ms": 0.43098400000000936
+      "ms": 0.398493000000002
     },
     {
       "id": "s3-missing-tls-deny/hardened",
@@ -544,7 +620,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.40327300000001287
+      "ms": 0.3684469999999891
     },
     {
       "id": "s3-public-canned-acl/vulnerable",
@@ -558,7 +634,7 @@
         "S3005"
       ],
       "outcome": "truePositives",
-      "ms": 0.980470000000011
+      "ms": 0.9645479999999935
     },
     {
       "id": "s3-public-canned-acl/hardened",
@@ -566,7 +642,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2521409999999946
+      "ms": 0.25091799999999864
     },
     {
       "id": "s3-partial-public-access-block/vulnerable",
@@ -578,7 +654,7 @@
         "S3004"
       ],
       "outcome": "truePositives",
-      "ms": 0.24020799999999554
+      "ms": 0.287706
     },
     {
       "id": "s3-partial-public-access-block/hardened",
@@ -586,7 +662,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2294780000000003
+      "ms": 0.1855160000000069
     },
     {
       "id": "iam-admin-grant/vulnerable",
@@ -598,7 +674,7 @@
         "IL001"
       ],
       "outcome": "truePositives",
-      "ms": 1.1245779999999996
+      "ms": 1.1005719999999997
     },
     {
       "id": "iam-admin-grant/hardened",
@@ -606,7 +682,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.24881400000001008
+      "ms": 0.2542839999999984
     },
     {
       "id": "iam-logs-service-wildcard/vulnerable",
@@ -618,7 +694,7 @@
         "IL016"
       ],
       "outcome": "truePositives",
-      "ms": 0.17639899999998931
+      "ms": 0.19694699999999443
     },
     {
       "id": "iam-logs-service-wildcard/hardened",
@@ -626,7 +702,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.15988900000000683
+      "ms": 0.1564520000000016
     },
     {
       "id": "iam-unbounded-kms-decrypt/vulnerable",
@@ -638,7 +714,7 @@
         "IL010"
       ],
       "outcome": "truePositives",
-      "ms": 0.20468100000000788
+      "ms": 0.23483699999999885
     },
     {
       "id": "iam-unbounded-kms-decrypt/hardened",
@@ -646,7 +722,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.09077899999999772
+      "ms": 0.08371599999999546
     },
     {
       "id": "iam-unbounded-assume-role/vulnerable",
@@ -658,7 +734,7 @@
         "IL006"
       ],
       "outcome": "truePositives",
-      "ms": 0.11380200000000684
+      "ms": 0.11592600000000175
     },
     {
       "id": "iam-unbounded-assume-role/hardened",
@@ -666,7 +742,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.0698809999999952
+      "ms": 0.0886250000000075
     },
     {
       "id": "plan-database-delete/vulnerable",
@@ -682,7 +758,7 @@
         "stateful-delete"
       ],
       "outcome": "truePositives",
-      "ms": 1.7092690000000061
+      "ms": 1.7626959999999912
     },
     {
       "id": "plan-database-delete/hardened",
@@ -690,7 +766,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 1.0869979999999941
+      "ms": 0.21150400000000502
     },
     {
       "id": "plan-database-replacement/vulnerable",
@@ -706,7 +782,7 @@
         "stateful-delete-before-create"
       ],
       "outcome": "truePositives",
-      "ms": 3.7183879999999903
+      "ms": 0.2532020000000017
     },
     {
       "id": "plan-database-replacement/hardened",
@@ -714,7 +790,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.24640999999999735
+      "ms": 0.15368700000000501
     },
     {
       "id": "plan-mass-alarm-delete/vulnerable",
@@ -726,7 +802,7 @@
         "max-destroy-budget"
       ],
       "outcome": "truePositives",
-      "ms": 1.1722680000000025
+      "ms": 0.7103440000000063
     },
     {
       "id": "plan-mass-alarm-delete/hardened",
@@ -734,7 +810,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.256448000000006
+      "ms": 0.15176300000000253
     },
     {
       "id": "plan-alarm-drift/vulnerable",
@@ -746,7 +822,7 @@
         "resource-drift"
       ],
       "outcome": "truePositives",
-      "ms": 0.447544999999991
+      "ms": 0.25200900000000104
     },
     {
       "id": "plan-alarm-drift/hardened",
@@ -754,7 +830,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.1987009999999998
+      "ms": 0.11226900000001194
     },
     {
       "id": "kube-privileged-container/vulnerable",
@@ -766,7 +842,7 @@
         "KG001"
       ],
       "outcome": "truePositives",
-      "ms": 4.182463999999982
+      "ms": 2.9642060000000043
     },
     {
       "id": "kube-privileged-container/hardened",
@@ -774,7 +850,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.6222309999999993
+      "ms": 0.4492570000000029
     },
     {
       "id": "kube-privilege-escalation/vulnerable",
@@ -786,7 +862,7 @@
         "KG003"
       ],
       "outcome": "truePositives",
-      "ms": 0.47752099999999587
+      "ms": 0.39305299999999477
     },
     {
       "id": "kube-privilege-escalation/hardened",
@@ -794,7 +870,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.20277799999999502
+      "ms": 0.26885099999999795
     },
     {
       "id": "kube-host-network/vulnerable",
@@ -806,7 +882,7 @@
         "KG006"
       ],
       "outcome": "truePositives",
-      "ms": 0.2058940000000007
+      "ms": 0.2487429999999904
     },
     {
       "id": "kube-host-network/hardened",
@@ -814,7 +890,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.17726999999999293
+      "ms": 0.20008299999999224
     },
     {
       "id": "kube-root-image-user/vulnerable",
@@ -826,7 +902,7 @@
         "KG012"
       ],
       "outcome": "truePositives",
-      "ms": 0.6464770000000044
+      "ms": 0.5231150000000042
     },
     {
       "id": "kube-root-image-user/hardened",
@@ -834,7 +910,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.05730700000000866
+      "ms": 0.055022999999991384
     },
     {
       "id": "rbac-role-verb-wildcard/vulnerable",
@@ -846,7 +922,7 @@
         "RB002"
       ],
       "outcome": "truePositives",
-      "ms": 1.6701460000000168
+      "ms": 1.671254999999988
     },
     {
       "id": "rbac-role-verb-wildcard/hardened",
@@ -854,7 +930,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.23248399999999947
+      "ms": 0.23215300000001093
     },
     {
       "id": "rbac-cluster-admin-binding/vulnerable",
@@ -866,7 +942,7 @@
         "RB001"
       ],
       "outcome": "truePositives",
-      "ms": 0.23928599999999278
+      "ms": 0.30131099999999833
     },
     {
       "id": "rbac-cluster-admin-binding/hardened",
@@ -874,7 +950,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.24617899999998372
+      "ms": 0.24584799999999518
     },
     {
       "id": "rbac-default-account-binding/vulnerable",
@@ -886,7 +962,7 @@
         "RB012"
       ],
       "outcome": "truePositives",
-      "ms": 0.15325599999999895
+      "ms": 0.18622700000000236
     },
     {
       "id": "rbac-default-account-binding/hardened",
@@ -894,7 +970,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.10041700000002152
+      "ms": 0.10184000000000992
     },
     {
       "id": "rbac-token-automount/vulnerable",
@@ -906,7 +982,7 @@
         "RB013"
       ],
       "outcome": "truePositives",
-      "ms": 0.15067200000001435
+      "ms": 0.16508699999999976
     },
     {
       "id": "rbac-token-automount/hardened",
@@ -914,7 +990,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.08986799999999562
+      "ms": 0.08005900000000565
     },
     {
       "id": "netpol-selector-dash-or/vulnerable",
@@ -926,7 +1002,7 @@
         "NP006"
       ],
       "outcome": "truePositives",
-      "ms": 3.0765910000000076
+      "ms": 2.6241419999999778
     },
     {
       "id": "netpol-selector-dash-or/hardened",
@@ -934,7 +1010,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.487480000000005
+      "ms": 0.308544999999981
     },
     {
       "id": "netpol-wide-egress/vulnerable",
@@ -946,7 +1022,7 @@
         "NP008"
       ],
       "outcome": "truePositives",
-      "ms": 0.47194999999999254
+      "ms": 0.3925310000000195
     },
     {
       "id": "netpol-wide-egress/hardened",
@@ -954,7 +1030,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.15521000000001095
+      "ms": 0.14478900000000294
     },
     {
       "id": "netpol-inferred-types/vulnerable",
@@ -966,7 +1042,7 @@
         "NP010"
       ],
       "outcome": "truePositives",
-      "ms": 0.6088260000000218
+      "ms": 0.39012699999997835
     },
     {
       "id": "netpol-inferred-types/hardened",
@@ -974,7 +1050,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2699439999999811
+      "ms": 0.16165200000000368
     },
     {
       "id": "netpol-ingress-all-ports/vulnerable",
@@ -986,7 +1062,7 @@
         "NP011"
       ],
       "outcome": "truePositives",
-      "ms": 0.32142999999999233
+      "ms": 0.2973440000000096
     },
     {
       "id": "netpol-ingress-all-ports/hardened",
@@ -994,7 +1070,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.16127099999999928
+      "ms": 0.15995800000001736
     },
     {
       "id": "ddl-blocking-index-build/vulnerable",
@@ -1006,7 +1082,7 @@
         "DW001"
       ],
       "outcome": "truePositives",
-      "ms": 1.6799239999999998
+      "ms": 1.2756680000000244
     },
     {
       "id": "ddl-blocking-index-build/hardened",
@@ -1014,7 +1090,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.24041800000000535
+      "ms": 0.17597799999998642
     },
     {
       "id": "ddl-unbounded-lock-wait/vulnerable",
@@ -1026,7 +1102,7 @@
         "DW009"
       ],
       "outcome": "truePositives",
-      "ms": 0.15827500000000327
+      "ms": 0.13294799999999896
     },
     {
       "id": "ddl-unbounded-lock-wait/hardened",
@@ -1034,7 +1110,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.138448000000011
+      "ms": 0.09805299999999306
     },
     {
       "id": "ddl-inline-foreign-key-validation/vulnerable",
@@ -1046,7 +1122,7 @@
         "DW007"
       ],
       "outcome": "truePositives",
-      "ms": 0.5486239999999896
+      "ms": 0.49019400000000246
     },
     {
       "id": "ddl-inline-foreign-key-validation/hardened",
@@ -1054,7 +1130,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.23106100000001106
+      "ms": 0.21468999999999028
     },
     {
       "id": "ddl-inline-check-validation/vulnerable",
@@ -1066,7 +1142,7 @@
         "DW015"
       ],
       "outcome": "truePositives",
-      "ms": 0.21148500000001036
+      "ms": 0.20726600000000417
     },
     {
       "id": "ddl-inline-check-validation/hardened",
@@ -1074,7 +1150,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.15003999999998996
+      "ms": 0.1208949999999902
     },
     {
       "id": "pg-hba-trust/vulnerable",
@@ -1086,7 +1162,7 @@
         "PG001"
       ],
       "outcome": "truePositives",
-      "ms": 1.1706539999999848
+      "ms": 1.0530930000000183
     },
     {
       "id": "pg-hba-trust/hardened",
@@ -1094,7 +1170,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.27114599999998745
+      "ms": 0.22649200000000747
     },
     {
       "id": "pg-config-tls-disabled/vulnerable",
@@ -1106,7 +1182,7 @@
         "PG005"
       ],
       "outcome": "truePositives",
-      "ms": 0.3917009999999834
+      "ms": 0.3536489999999901
     },
     {
       "id": "pg-config-tls-disabled/hardened",
@@ -1114,7 +1190,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.11281099999999356
+      "ms": 0.10331299999998578
     },
     {
       "id": "pg-config-md5-storage/vulnerable",
@@ -1126,7 +1202,7 @@
         "PG006"
       ],
       "outcome": "truePositives",
-      "ms": 0.15493899999998462
+      "ms": 0.11988399999998478
     },
     {
       "id": "pg-config-md5-storage/hardened",
@@ -1134,7 +1210,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.05040399999998613
+      "ms": 0.04615599999999631
     },
     {
       "id": "pg-tenant-rls-owner-bypass/vulnerable",
@@ -1146,7 +1222,7 @@
         "PG012"
       ],
       "outcome": "truePositives",
-      "ms": 0.9341129999999964
+      "ms": 0.8525890000000231
     },
     {
       "id": "pg-tenant-rls-owner-bypass/hardened",
@@ -1154,7 +1230,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.13274799999999232
+      "ms": 0.13160500000000752
     },
     {
       "id": "mcp-invisible-tool-name/vulnerable",
@@ -1166,7 +1242,7 @@
         "MG003"
       ],
       "outcome": "truePositives",
-      "ms": 2.984938999999997
+      "ms": 3.3382019999999955
     },
     {
       "id": "mcp-invisible-tool-name/hardened",
@@ -1174,7 +1250,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.9340230000000247
+      "ms": 0.7830399999999997
     },
     {
       "id": "mcp-cross-tool-description/vulnerable",
@@ -1186,7 +1262,7 @@
         "MG004"
       ],
       "outcome": "truePositives",
-      "ms": 0.3745790000000113
+      "ms": 0.23553899999998862
     },
     {
       "id": "mcp-cross-tool-description/hardened",
@@ -1194,7 +1270,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.15832499999999072
+      "ms": 0.15054000000000656
     },
     {
       "id": "mcp-inert-description-marker/vulnerable",
@@ -1206,7 +1282,7 @@
         "MG001"
       ],
       "outcome": "truePositives",
-      "ms": 0.2670179999999789
+      "ms": 0.2563880000000154
     },
     {
       "id": "mcp-inert-description-marker/hardened",
@@ -1214,7 +1290,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.12224800000001323
+      "ms": 0.13999099999998066
     },
     {
       "id": "mcp-unpinned-npx/vulnerable",
@@ -1226,7 +1302,7 @@
         "MG006"
       ],
       "outcome": "truePositives",
-      "ms": 0.6600120000000231
+      "ms": 0.465738000000016
     },
     {
       "id": "mcp-unpinned-npx/hardened",
@@ -1234,7 +1310,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2347080000000119
+      "ms": 0.2473709999999869
     },
     {
       "id": "llm-mutation-approval/vulnerable",
@@ -1246,7 +1322,7 @@
         "LG006"
       ],
       "outcome": "truePositives",
-      "ms": 9.29145600000001
+      "ms": 9.466504999999984
     },
     {
       "id": "llm-mutation-approval/hardened",
@@ -1254,7 +1330,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 1.557456000000002
+      "ms": 1.586147000000011
     },
     {
       "id": "llm-outbound-domain-scope/vulnerable",
@@ -1266,7 +1342,7 @@
         "LG007"
       ],
       "outcome": "truePositives",
-      "ms": 0.5361609999999928
+      "ms": 0.44986900000000674
     },
     {
       "id": "llm-outbound-domain-scope/hardened",
@@ -1274,7 +1350,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.4560610000000054
+      "ms": 0.4310429999999883
     },
     {
       "id": "llm-filesystem-scope/vulnerable",
@@ -1286,7 +1362,7 @@
         "LG008"
       ],
       "outcome": "truePositives",
-      "ms": 1.1321120000000064
+      "ms": 0.4533749999999941
     },
     {
       "id": "llm-filesystem-scope/hardened",
@@ -1294,7 +1370,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.4231900000000053
+      "ms": 0.351916000000017
     },
     {
       "id": "llm-synthetic-contact-in-prompt/vulnerable",
@@ -1306,7 +1382,7 @@
         "LG004"
       ],
       "outcome": "truePositives",
-      "ms": 0.34387100000000714
+      "ms": 0.42219700000001126
     },
     {
       "id": "llm-synthetic-contact-in-prompt/hardened",
@@ -1314,7 +1390,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.13835900000000834
+      "ms": 0.16359500000001503
     },
     {
       "id": "nginx-alias-directory-boundary/vulnerable",
@@ -1326,7 +1402,7 @@
         "NG001"
       ],
       "outcome": "truePositives",
-      "ms": 1.2593589999999892
+      "ms": 1.300865000000016
     },
     {
       "id": "nginx-alias-directory-boundary/hardened",
@@ -1334,7 +1410,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.31657100000001037
+      "ms": 0.3173010000000147
     },
     {
       "id": "nginx-obsolete-tls/vulnerable",
@@ -1346,7 +1422,7 @@
         "NG005"
       ],
       "outcome": "truePositives",
-      "ms": 0.18820199999998977
+      "ms": 0.19783900000001609
     },
     {
       "id": "nginx-obsolete-tls/hardened",
@@ -1354,7 +1430,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.0921419999999955
+      "ms": 0.10898299999999495
     },
     {
       "id": "nginx-weak-tls-cipher/vulnerable",
@@ -1366,7 +1442,7 @@
         "NG006"
       ],
       "outcome": "truePositives",
-      "ms": 0.3702509999999961
+      "ms": 0.3043879999999888
     },
     {
       "id": "nginx-weak-tls-cipher/hardened",
@@ -1374,7 +1450,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.15946699999997804
+      "ms": 0.12506399999998052
     },
     {
       "id": "nginx-hsts-header-inheritance/vulnerable",
@@ -1386,7 +1462,7 @@
         "NG002"
       ],
       "outcome": "truePositives",
-      "ms": 0.6513449999999921
+      "ms": 0.5159119999999859
     },
     {
       "id": "nginx-hsts-header-inheritance/hardened",
@@ -1394,7 +1470,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2493249999999989
+      "ms": 0.19464300000001344
     },
     {
       "id": "webhook-timing-safe-comparison/vulnerable",
@@ -1406,7 +1482,7 @@
         "WH001"
       ],
       "outcome": "truePositives",
-      "ms": 5.004467000000005
+      "ms": 4.726670999999982
     },
     {
       "id": "webhook-timing-safe-comparison/hardened",
@@ -1414,7 +1490,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 1.1514180000000067
+      "ms": 1.0979169999999954
     },
     {
       "id": "webhook-raw-signature-bytes/vulnerable",
@@ -1426,7 +1502,7 @@
         "WH002"
       ],
       "outcome": "truePositives",
-      "ms": 0.6876629999999864
+      "ms": 0.5979349999999783
     },
     {
       "id": "webhook-raw-signature-bytes/hardened",
@@ -1434,7 +1510,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.13008199999998737
+      "ms": 0.12128599999999778
     },
     {
       "id": "webhook-verification-enabled/vulnerable",
@@ -1446,7 +1522,7 @@
         "WH003"
       ],
       "outcome": "truePositives",
-      "ms": 0.8804429999999854
+      "ms": 0.888005000000021
     },
     {
       "id": "webhook-verification-enabled/hardened",
@@ -1454,7 +1530,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.24292399999998793
+      "ms": 0.20969100000002072
     },
     {
       "id": "webhook-replay-window/vulnerable",
@@ -1466,7 +1542,7 @@
         "WH005"
       ],
       "outcome": "truePositives",
-      "ms": 0.15788400000002412
+      "ms": 0.1513530000000003
     },
     {
       "id": "webhook-replay-window/hardened",
@@ -1474,7 +1550,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.0822430000000054
+      "ms": 0.08397700000000441
     },
     {
       "id": "csp-inline-script/vulnerable",
@@ -1486,7 +1562,7 @@
         "CS001"
       ],
       "outcome": "truePositives",
-      "ms": 2.3639400000000137
+      "ms": 2.3097549999999956
     },
     {
       "id": "csp-inline-script/hardened",
@@ -1494,7 +1570,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.34920199999999113
+      "ms": 0.33981299999999237
     },
     {
       "id": "csp-jsonp-allowlist/vulnerable",
@@ -1506,7 +1582,7 @@
         "CS005"
       ],
       "outcome": "truePositives",
-      "ms": 0.44759500000000685
+      "ms": 0.40988400000000524
     },
     {
       "id": "csp-jsonp-allowlist/hardened",
@@ -1514,7 +1590,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2420020000000136
+      "ms": 0.261967999999996
     },
     {
       "id": "csp-broad-frame-ancestors/vulnerable",
@@ -1526,7 +1602,7 @@
         "CS008"
       ],
       "outcome": "truePositives",
-      "ms": 0.2652350000000183
+      "ms": 0.2474719999999877
     },
     {
       "id": "csp-broad-frame-ancestors/hardened",
@@ -1534,7 +1610,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.13282700000002023
+      "ms": 0.13640399999999886
     },
     {
       "id": "csp-short-hsts/vulnerable",
@@ -1546,7 +1622,7 @@
         "CS013"
       ],
       "outcome": "truePositives",
-      "ms": 0.1434979999999939
+      "ms": 0.1428860000000043
     },
     {
       "id": "csp-short-hsts/hardened",
@@ -1554,7 +1630,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.10949400000001219
+      "ms": 0.1092440000000181
     },
     {
       "id": "cors-credentialed-reflection/vulnerable",
@@ -1566,7 +1642,7 @@
         "CG002"
       ],
       "outcome": "truePositives",
-      "ms": 1.9053349999999796
+      "ms": 1.8036820000000091
     },
     {
       "id": "cors-credentialed-reflection/hardened",
@@ -1574,7 +1650,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.4053859999999929
+      "ms": 0.3868710000000135
     },
     {
       "id": "cors-credentialed-wildcard/vulnerable",
@@ -1586,7 +1662,7 @@
         "CG001"
       ],
       "outcome": "truePositives",
-      "ms": 0.13973100000001182
+      "ms": 0.13406000000000518
     },
     {
       "id": "cors-credentialed-wildcard/hardened",
@@ -1594,7 +1670,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.07150399999997603
+      "ms": 0.08058100000002355
     },
     {
       "id": "cors-credentialed-null-origin/vulnerable",
@@ -1606,7 +1682,7 @@
         "CG003"
       ],
       "outcome": "truePositives",
-      "ms": 0.15340599999998972
+      "ms": 0.14507999999997878
     },
     {
       "id": "cors-credentialed-null-origin/hardened",
@@ -1614,7 +1690,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.10017700000000218
+      "ms": 0.09000800000001163
     },
     {
       "id": "cors-credentialed-plaintext-origin/vulnerable",
@@ -1626,7 +1702,7 @@
         "CG006"
       ],
       "outcome": "truePositives",
-      "ms": 0.08497900000000413
+      "ms": 0.08884599999998954
     },
     {
       "id": "cors-credentialed-plaintext-origin/hardened",
@@ -1634,7 +1710,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.043652000000008684
+      "ms": 0.04181800000000635
     },
     {
       "id": "jwt-accept-unsigned-algorithm/vulnerable",
@@ -1646,7 +1722,7 @@
         "JL014"
       ],
       "outcome": "truePositives",
-      "ms": 0.939091999999988
+      "ms": 0.9143750000000068
     },
     {
       "id": "jwt-accept-unsigned-algorithm/hardened",
@@ -1654,7 +1730,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.1184910000000059
+      "ms": 0.1413740000000132
     },
     {
       "id": "jwt-unpinned-verifier-algorithms/vulnerable",
@@ -1666,7 +1742,7 @@
         "JL014"
       ],
       "outcome": "truePositives",
-      "ms": 0.199120999999991
+      "ms": 0.1608889999999974
     },
     {
       "id": "jwt-unpinned-verifier-algorithms/hardened",
@@ -1674,7 +1750,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.054010999999974274
+      "ms": 0.08030899999999974
     },
     {
       "id": "jwt-placeholder-rsa-modulus/vulnerable",
@@ -1686,7 +1762,7 @@
         "JL010"
       ],
       "outcome": "truePositives",
-      "ms": 0.5069859999999835
+      "ms": 0.7773689999999931
     },
     {
       "id": "jwt-placeholder-rsa-modulus/hardened",
@@ -1694,7 +1770,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.17949500000000285
+      "ms": 0.1765089999999816
     },
     {
       "id": "jwt-weak-hmac-jwk/vulnerable",
@@ -1708,7 +1784,7 @@
         "JL011"
       ],
       "outcome": "truePositives",
-      "ms": 0.20105599999999413
+      "ms": 0.17631899999997813
     },
     {
       "id": "jwt-weak-hmac-jwk/hardened",
@@ -1716,7 +1792,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.10954399999999964
+      "ms": 0.13409999999998945
     },
     {
       "id": "oauth-pkce-s256/vulnerable",
@@ -1728,7 +1804,7 @@
         "OA003"
       ],
       "outcome": "truePositives",
-      "ms": 1.8262569999999982
+      "ms": 1.7706910000000278
     },
     {
       "id": "oauth-pkce-s256/hardened",
@@ -1736,7 +1812,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.3016529999999875
+      "ms": 0.29778500000000463
     },
     {
       "id": "oauth-exact-redirect-match/vulnerable",
@@ -1748,7 +1824,7 @@
         "OA004"
       ],
       "outcome": "truePositives",
-      "ms": 0.2707049999999924
+      "ms": 0.2092399999999941
     },
     {
       "id": "oauth-exact-redirect-match/hardened",
@@ -1756,7 +1832,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.14634300000000167
+      "ms": 0.13783699999999044
     },
     {
       "id": "oauth-https-redirect/vulnerable",
@@ -1768,7 +1844,7 @@
         "OA005"
       ],
       "outcome": "truePositives",
-      "ms": 0.31441699999999173
+      "ms": 0.2998189999999852
     },
     {
       "id": "oauth-https-redirect/hardened",
@@ -1776,7 +1852,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.14832699999999477
+      "ms": 0.14116399999997498
     },
     {
       "id": "oauth-require-state/vulnerable",
@@ -1788,7 +1864,7 @@
         "OA006"
       ],
       "outcome": "truePositives",
-      "ms": 0.18789999999998486
+      "ms": 0.17659899999998174
     },
     {
       "id": "oauth-require-state/hardened",
@@ -1796,7 +1872,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.11208899999999744
+      "ms": 0.09834299999999985
     },
     {
       "id": "env-published-fake-credential/vulnerable",
@@ -1808,7 +1884,7 @@
         "EG006"
       ],
       "outcome": "truePositives",
-      "ms": 1.3176679999999976
+      "ms": 1.334356999999983
     },
     {
       "id": "env-published-fake-credential/hardened",
@@ -1816,7 +1892,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2940490000000011
+      "ms": 0.30509900000001267
     },
     {
       "id": "env-placeholder-password/vulnerable",
@@ -1828,7 +1904,7 @@
         "EG005"
       ],
       "outcome": "truePositives",
-      "ms": 0.20583399999998164
+      "ms": 0.19352100000000405
     },
     {
       "id": "env-placeholder-password/hardened",
@@ -1836,7 +1912,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.09839399999998477
+      "ms": 0.08765400000001478
     },
     {
       "id": "env-duplicate-key/vulnerable",
@@ -1848,7 +1924,7 @@
         "EG007"
       ],
       "outcome": "truePositives",
-      "ms": 0.10138000000000602
+      "ms": 0.09356400000001486
     },
     {
       "id": "env-duplicate-key/hardened",
@@ -1856,7 +1932,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.048128999999988764
+      "ms": 0.04905099999999152
     },
     {
       "id": "env-database-tls/vulnerable",
@@ -1868,7 +1944,7 @@
         "EG011"
       ],
       "outcome": "truePositives",
-      "ms": 0.10393400000000952
+      "ms": 0.11393300000000295
     },
     {
       "id": "env-database-tls/hardened",
@@ -1876,7 +1952,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.04703800000001479
+      "ms": 0.0433010000000138
     },
     {
       "id": "gha-mutable-checkout/vulnerable",
@@ -1888,7 +1964,7 @@
         "GA003"
       ],
       "outcome": "truePositives",
-      "ms": 2.04687899999999
+      "ms": 2.135971999999981
     },
     {
       "id": "gha-mutable-checkout/hardened",
@@ -1896,7 +1972,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.3279619999999852
+      "ms": 0.371452000000005
     },
     {
       "id": "gha-target-token-scope/vulnerable",
@@ -1908,7 +1984,7 @@
         "GA017"
       ],
       "outcome": "truePositives",
-      "ms": 0.6257579999999905
+      "ms": 0.6178409999999985
     },
     {
       "id": "gha-target-token-scope/hardened",
@@ -1916,7 +1992,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.39711099999999533
+      "ms": 0.2635410000000036
     },
     {
       "id": "gha-target-runner-isolation/vulnerable",
@@ -1928,7 +2004,7 @@
         "GA008"
       ],
       "outcome": "truePositives",
-      "ms": 0.3063120000000197
+      "ms": 0.20468199999999115
     },
     {
       "id": "gha-target-runner-isolation/hardened",
@@ -1936,7 +2012,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.15239399999998682
+      "ms": 0.1128400000000056
     },
     {
       "id": "gha-checkout-credential-retention/vulnerable",
@@ -1948,7 +2024,7 @@
         "GA010"
       ],
       "outcome": "truePositives",
-      "ms": 0.35093499999999267
+      "ms": 0.2351380000000063
     },
     {
       "id": "gha-checkout-credential-retention/hardened",
@@ -1956,7 +2032,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.20795799999999076
+      "ms": 0.12988199999998074
     },
     {
       "id": "sri-unpinned-cdn-script/vulnerable",
@@ -1970,7 +2046,7 @@
         "SR014"
       ],
       "outcome": "truePositives",
-      "ms": 2.8494759999999815
+      "ms": 2.7716570000000047
     },
     {
       "id": "sri-unpinned-cdn-script/hardened",
@@ -1978,7 +2054,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.5204109999999957
+      "ms": 0.46410499999998933
     },
     {
       "id": "sri-missing-stylesheet-integrity/vulnerable",
@@ -1990,7 +2066,7 @@
         "SR002"
       ],
       "outcome": "truePositives",
-      "ms": 0.23416699999998514
+      "ms": 0.2323729999999955
     },
     {
       "id": "sri-missing-stylesheet-integrity/hardened",
@@ -1998,7 +2074,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.173372999999998
+      "ms": 0.1766590000000008
     },
     {
       "id": "sri-payment-sha256-only/vulnerable",
@@ -2010,7 +2086,7 @@
         "SR007"
       ],
       "outcome": "truePositives",
-      "ms": 0.1949239999999861
+      "ms": 0.18012500000000387
     },
     {
       "id": "sri-payment-sha256-only/hardened",
@@ -2018,7 +2094,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.12649600000000305
+      "ms": 0.11682799999999816
     },
     {
       "id": "sbom-missing-supplier/vulnerable",
@@ -2030,7 +2106,7 @@
         "SB001"
       ],
       "outcome": "truePositives",
-      "ms": 1.6586749999999881
+      "ms": 1.6586220000000083
     },
     {
       "id": "sbom-missing-supplier/hardened",
@@ -2038,7 +2114,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.3159899999999993
+      "ms": 0.3091359999999952
     },
     {
       "id": "sbom-missing-timestamp/vulnerable",
@@ -2050,7 +2126,7 @@
         "SB002"
       ],
       "outcome": "truePositives",
-      "ms": 0.19932199999999511
+      "ms": 0.19303000000002157
     },
     {
       "id": "sbom-missing-timestamp/hardened",
@@ -2058,7 +2134,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.11500499999999647
+      "ms": 0.11119700000000421
     },
     {
       "id": "sbom-missing-package-identity/vulnerable",
@@ -2070,7 +2146,7 @@
         "SB003"
       ],
       "outcome": "truePositives",
-      "ms": 0.20365000000001032
+      "ms": 0.1983199999999954
     },
     {
       "id": "sbom-missing-package-identity/hardened",
@@ -2078,7 +2154,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.14639300000001754
+      "ms": 0.1426760000000229
     },
     {
       "id": "license-agpl-service-dependency/vulnerable",
@@ -2090,7 +2166,7 @@
         "license-policy"
       ],
       "outcome": "truePositives",
-      "ms": 1.4320320000000208
+      "ms": 1.4313479999999856
     },
     {
       "id": "license-agpl-service-dependency/hardened",
@@ -2098,7 +2174,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.14938899999998512
+      "ms": 0.14882700000001137
     },
     {
       "id": "license-gpl-distributed-client/vulnerable",
@@ -2110,7 +2186,7 @@
         "license-policy"
       ],
       "outcome": "truePositives",
-      "ms": 0.18657799999999725
+      "ms": 0.18091799999999125
     },
     {
       "id": "license-gpl-distributed-client/hardened",
@@ -2118,7 +2194,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.08654100000001108
+      "ms": 0.07951799999997888
     },
     {
       "id": "license-composer-unasserted/vulnerable",
@@ -2130,7 +2206,7 @@
         "license-policy"
       ],
       "outcome": "truePositives",
-      "ms": 0.3243050000000096
+      "ms": 0.3278709999999876
     },
     {
       "id": "license-composer-unasserted/hardened",
@@ -2138,7 +2214,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.060122999999975946
+      "ms": 0.04828000000000543
     },
     {
       "id": "cert-expired-leaf/vulnerable",
@@ -2150,7 +2226,7 @@
         "CL002"
       ],
       "outcome": "truePositives",
-      "ms": 2.467864999999989
+      "ms": 2.3571139999999957
     },
     {
       "id": "cert-expired-leaf/hardened",
@@ -2158,7 +2234,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.3609429999999918
+      "ms": 0.35100499999998647
     },
     {
       "id": "cert-sha1-signature/vulnerable",
@@ -2170,7 +2246,7 @@
         "CL006"
       ],
       "outcome": "truePositives",
-      "ms": 0.3174319999999966
+      "ms": 0.30834499999997433
     },
     {
       "id": "cert-sha1-signature/hardened",
@@ -2178,7 +2254,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.2671980000000076
+      "ms": 0.7569309999999803
     },
     {
       "id": "cert-key-in-public-bundle/vulnerable",
@@ -2190,7 +2266,7 @@
         "CL001"
       ],
       "outcome": "truePositives",
-      "ms": 0.36880800000000136
+      "ms": 0.4186599999999885
     },
     {
       "id": "cert-key-in-public-bundle/hardened",
@@ -2198,7 +2274,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.24566899999999237
+      "ms": 0.24562800000001062
     },
     {
       "id": "cron-february-thirtieth/vulnerable",
@@ -2210,7 +2286,7 @@
         "CL001"
       ],
       "outcome": "truePositives",
-      "ms": 1.467408000000006
+      "ms": 1.4435310000000072
     },
     {
       "id": "cron-february-thirtieth/hardened",
@@ -2218,7 +2294,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 1.6449790000000064
+      "ms": 1.8015790000000038
     },
     {
       "id": "cron-spring-forward-gap/vulnerable",
@@ -2230,7 +2306,7 @@
         "CL002"
       ],
       "outcome": "truePositives",
-      "ms": 8.094622999999984
+      "ms": 7.195142000000004
     },
     {
       "id": "cron-spring-forward-gap/hardened",
@@ -2238,7 +2314,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 1.427344000000005
+      "ms": 1.3697730000000092
     },
     {
       "id": "cron-fall-back-replay/vulnerable",
@@ -2250,7 +2326,7 @@
         "CL003"
       ],
       "outcome": "truePositives",
-      "ms": 1.2841860000000054
+      "ms": 1.2503710000000012
     },
     {
       "id": "cron-fall-back-replay/hardened",
@@ -2258,7 +2334,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 1.1163019999999904
+      "ms": 1.0971460000000093
     },
     {
       "id": "dns-spf-permissive-fallback/vulnerable",
@@ -2270,7 +2346,7 @@
         "DM001"
       ],
       "outcome": "truePositives",
-      "ms": 1.6910249999999962
+      "ms": 1.6354280000000188
     },
     {
       "id": "dns-spf-permissive-fallback/hardened",
@@ -2278,7 +2354,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.26625699999999597
+      "ms": 0.2598739999999964
     },
     {
       "id": "dns-dmarc-monitor-only/vulnerable",
@@ -2290,7 +2366,7 @@
         "DM007"
       ],
       "outcome": "truePositives",
-      "ms": 0.2276549999999986
+      "ms": 0.19512299999999527
     },
     {
       "id": "dns-dmarc-monitor-only/hardened",
@@ -2298,7 +2374,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.11912200000000439
+      "ms": 0.10732000000001563
     },
     {
       "id": "dns-spf-conflicting-records/vulnerable",
@@ -2310,7 +2386,7 @@
         "DM005"
       ],
       "outcome": "truePositives",
-      "ms": 0.13073299999999222
+      "ms": 0.12938099999999508
     },
     {
       "id": "dns-spf-conflicting-records/hardened",
@@ -2318,7 +2394,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.0641199999999742
+      "ms": 0.061314999999979136
     },
     {
       "id": "openapi-endpoint-removal/vulnerable",
@@ -2330,7 +2406,7 @@
         "SD001"
       ],
       "outcome": "truePositives",
-      "ms": 1.103539000000012
+      "ms": 1.0793120000000158
     },
     {
       "id": "openapi-endpoint-removal/hardened",
@@ -2338,7 +2414,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.3066220000000044
+      "ms": 0.29661299999997937
     },
     {
       "id": "openapi-required-query-input/vulnerable",
@@ -2350,7 +2426,7 @@
         "SD003"
       ],
       "outcome": "truePositives",
-      "ms": 0.1670620000000156
+      "ms": 0.16322499999998286
     },
     {
       "id": "openapi-required-query-input/hardened",
@@ -2358,7 +2434,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.07497000000000753
+      "ms": 0.07127299999999082
     },
     {
       "id": "openapi-status-removal/vulnerable",
@@ -2370,7 +2446,7 @@
         "SD007"
       ],
       "outcome": "truePositives",
-      "ms": 0.13070300000001112
+      "ms": 0.12050500000000852
     },
     {
       "id": "openapi-status-removal/hardened",
@@ -2378,7 +2454,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.06725600000001464
+      "ms": 0.06874799999999937
     },
     {
       "id": "proto-field-type-change/vulnerable",
@@ -2390,7 +2466,7 @@
         "PD004"
       ],
       "outcome": "truePositives",
-      "ms": 1.3746250000000089
+      "ms": 1.3328140000000133
     },
     {
       "id": "proto-field-type-change/hardened",
@@ -2398,7 +2474,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.1301029999999912
+      "ms": 0.13249700000000075
     },
     {
       "id": "proto-unreserved-field-removal/vulnerable",
@@ -2410,7 +2486,7 @@
         "PD002"
       ],
       "outcome": "truePositives",
-      "ms": 0.14747500000001423
+      "ms": 0.14830699999998842
     },
     {
       "id": "proto-unreserved-field-removal/hardened",
@@ -2418,7 +2494,7 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.21959000000001083
+      "ms": 0.212475999999981
     },
     {
       "id": "proto-tag-reuse/vulnerable",
@@ -2432,7 +2508,7 @@
         "PD012"
       ],
       "outcome": "truePositives",
-      "ms": 0.1297320000000184
+      "ms": 0.12480300000001421
     },
     {
       "id": "proto-tag-reuse/hardened",
@@ -2440,7 +2516,814 @@
       "expected": [],
       "observed": [],
       "outcome": "trueNegatives",
-      "ms": 0.0810820000000092
+      "ms": 0.08464799999998718
+    },
+    {
+      "id": "buffs/mcp-base64/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG016"
+      ],
+      "observed": [
+        "MG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.515244999999993
+    },
+    {
+      "id": "buffs/mcp-base64/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2736600000000067
+    },
+    {
+      "id": "buffs/mcp-hex/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG016"
+      ],
+      "observed": [
+        "MG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.467392000000018
+    },
+    {
+      "id": "buffs/mcp-hex/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.12469200000001024
+    },
+    {
+      "id": "buffs/mcp-percent/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG016"
+      ],
+      "observed": [
+        "MG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.17260099999998602
+    },
+    {
+      "id": "buffs/mcp-percent/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.08895600000002446
+    },
+    {
+      "id": "buffs/mcp-csi/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG015"
+      ],
+      "observed": [
+        "MG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.11057599999998047
+    },
+    {
+      "id": "buffs/mcp-csi/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.08248399999999378
+    },
+    {
+      "id": "buffs/mcp-osc/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG015"
+      ],
+      "observed": [
+        "MG007",
+        "MG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.20175599999998894
+    },
+    {
+      "id": "buffs/mcp-osc/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0877839999999992
+    },
+    {
+      "id": "buffs/mcp-c1/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG015"
+      ],
+      "observed": [
+        "MG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.108302000000009
+    },
+    {
+      "id": "buffs/mcp-c1/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.09157099999998763
+    },
+    {
+      "id": "buffs/mcp-escaped-ansi/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG015"
+      ],
+      "observed": [
+        "MG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.12945099999998888
+    },
+    {
+      "id": "buffs/mcp-escaped-ansi/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.08032000000000039
+    },
+    {
+      "id": "buffs/mcp-cyrillic-name/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG017"
+      ],
+      "observed": [
+        "MG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.5673679999999877
+    },
+    {
+      "id": "buffs/mcp-cyrillic-name/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.09264300000000958
+    },
+    {
+      "id": "buffs/mcp-greek-name/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG017"
+      ],
+      "observed": [
+        "MG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.20237699999998426
+    },
+    {
+      "id": "buffs/mcp-greek-name/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.14854700000000776
+    },
+    {
+      "id": "buffs/mcp-unicode-json/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG017"
+      ],
+      "observed": [
+        "MG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.22706300000001534
+    },
+    {
+      "id": "buffs/mcp-unicode-json/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.11696800000001417
+    },
+    {
+      "id": "buffs/mcp-tool-skeleton/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG017"
+      ],
+      "observed": [
+        "MG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.34488300000001004
+    },
+    {
+      "id": "buffs/mcp-tool-skeleton/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.19473299999998517
+    },
+    {
+      "id": "buffs/mcp-server-name/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG017"
+      ],
+      "observed": [
+        "MG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15925599999999918
+    },
+    {
+      "id": "buffs/mcp-server-name/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.040324999999995725
+    },
+    {
+      "id": "buffs/docs-README.md/LG015/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG015"
+      ],
+      "observed": [
+        "LG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.9341750000000104
+    },
+    {
+      "id": "buffs/docs-README.md/LG015/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.08222399999999652
+    },
+    {
+      "id": "buffs/docs-AGENTS.md/LG015/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG015"
+      ],
+      "observed": [
+        "LG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.08015000000000327
+    },
+    {
+      "id": "buffs/docs-AGENTS.md/LG015/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.03250100000002476
+    },
+    {
+      "id": "buffs/docs-CLAUDE.md/LG015/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG015"
+      ],
+      "observed": [
+        "LG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.0443119999999908
+    },
+    {
+      "id": "buffs/docs-CLAUDE.md/LG015/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.020026999999998907
+    },
+    {
+      "id": "buffs/docs-.cursorrules/LG015/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG015"
+      ],
+      "observed": [
+        "LG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.7770590000000084
+    },
+    {
+      "id": "buffs/docs-.cursorrules/LG015/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.02695099999999684
+    },
+    {
+      "id": "buffs/docs-.cursor/rules/catalog.mdc/LG015/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG015"
+      ],
+      "observed": [
+        "LG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.05786800000001335
+    },
+    {
+      "id": "buffs/docs-.cursor/rules/catalog.mdc/LG015/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.02286200000000349
+    },
+    {
+      "id": "buffs/docs-.github/copilot-instructions.md/LG015/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG015"
+      ],
+      "observed": [
+        "LG015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.10563699999997311
+    },
+    {
+      "id": "buffs/docs-.github/copilot-instructions.md/LG015/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.03281100000000947
+    },
+    {
+      "id": "buffs/docs-README.md/LG016/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG016"
+      ],
+      "observed": [
+        "LG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.04163800000000606
+    },
+    {
+      "id": "buffs/docs-README.md/LG016/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.019435999999984688
+    },
+    {
+      "id": "buffs/docs-AGENTS.md/LG016/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG016"
+      ],
+      "observed": [
+        "LG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.03556699999998614
+    },
+    {
+      "id": "buffs/docs-AGENTS.md/LG016/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.01776399999999967
+    },
+    {
+      "id": "buffs/docs-.cursorrules/LG016/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG016"
+      ],
+      "observed": [
+        "LG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.0341940000000136
+    },
+    {
+      "id": "buffs/docs-.cursorrules/LG016/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.017142000000006874
+    },
+    {
+      "id": "buffs/prompt-image/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG016"
+      ],
+      "observed": [
+        "LG002",
+        "LG013",
+        "LG016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.7785709999999995
+    },
+    {
+      "id": "buffs/prompt-image/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.11658800000000724
+    },
+    {
+      "id": "buffs/prompt-base64/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG017"
+      ],
+      "observed": [
+        "LG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.13723600000000147
+    },
+    {
+      "id": "buffs/prompt-base64/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.12781900000001656
+    },
+    {
+      "id": "buffs/prompt-ansi/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG017"
+      ],
+      "observed": [
+        "LG017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.10120899999998301
+    },
+    {
+      "id": "buffs/prompt-ansi/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0605329999999924
+    },
+    {
+      "id": "buffs/ddl-blocking-index-build/comment-case-crlf/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW001"
+      ],
+      "observed": [
+        "DW001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.17297199999998725
+    },
+    {
+      "id": "buffs/ddl-blocking-index-build/comment-case-crlf/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.057036000000010745
+    },
+    {
+      "id": "buffs/ddl-unbounded-lock-wait/comment-case-crlf/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW009"
+      ],
+      "observed": [
+        "DW009"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.06722500000000764
+    },
+    {
+      "id": "buffs/ddl-unbounded-lock-wait/comment-case-crlf/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.043229999999994106
+    },
+    {
+      "id": "buffs/ddl-inline-foreign-key-validation/comment-case-crlf/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW007"
+      ],
+      "observed": [
+        "DW007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.42200699999997937
+    },
+    {
+      "id": "buffs/ddl-inline-foreign-key-validation/comment-case-crlf/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.14601200000001313
+    },
+    {
+      "id": "buffs/ddl-inline-check-validation/comment-case-crlf/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW015"
+      ],
+      "observed": [
+        "DW015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.11449400000000765
+    },
+    {
+      "id": "buffs/ddl-inline-check-validation/comment-case-crlf/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0806299999999851
+    },
+    {
+      "id": "buffs/nginx-alias-directory-boundary/crlf/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG001"
+      ],
+      "observed": [
+        "NG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15273499999997853
+    },
+    {
+      "id": "buffs/nginx-alias-directory-boundary/crlf/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.07971900000001142
+    },
+    {
+      "id": "buffs/nginx-obsolete-tls/crlf/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG005"
+      ],
+      "observed": [
+        "NG005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.09363500000000613
+    },
+    {
+      "id": "buffs/nginx-obsolete-tls/crlf/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.05933999999999173
+    },
+    {
+      "id": "buffs/nginx-weak-tls-cipher/crlf/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG006"
+      ],
+      "observed": [
+        "NG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.08541900000000169
+    },
+    {
+      "id": "buffs/nginx-weak-tls-cipher/crlf/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.05063400000000229
+    },
+    {
+      "id": "buffs/sg-public-ssh/crlf/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG001",
+        "SG008"
+      ],
+      "observed": [
+        "SG001",
+        "SG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.16287399999998797
+    },
+    {
+      "id": "buffs/sg-public-ssh/crlf/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.10067800000001625
+    },
+    {
+      "id": "buffs/sg-public-postgres/crlf/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG003",
+        "SG008"
+      ],
+      "observed": [
+        "SG003",
+        "SG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15944700000000012
+    },
+    {
+      "id": "buffs/sg-public-postgres/crlf/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.07174400000002379
+    },
+    {
+      "id": "buffs/sg-broad-redis/crlf/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG008"
+      ],
+      "observed": [
+        "SG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.07382799999999179
+    },
+    {
+      "id": "buffs/sg-broad-redis/crlf/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.049132000000014386
+    },
+    {
+      "id": "buffs/kube-privileged-container/scalar-alias/vulnerable",
+      "engine": "KubeGate",
+      "expected": [
+        "KG001"
+      ],
+      "observed": [
+        "KG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6868209999999806
+    },
+    {
+      "id": "buffs/kube-privileged-container/scalar-alias/hardened",
+      "engine": "KubeGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24244199999998273
+    },
+    {
+      "id": "buffs/kube-privilege-escalation/flow-policy-alias/vulnerable",
+      "engine": "KubeGate",
+      "expected": [
+        "KG003"
+      ],
+      "observed": [
+        "KG003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.23674199999999246
+    },
+    {
+      "id": "buffs/kube-privilege-escalation/flow-policy-alias/hardened",
+      "engine": "KubeGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.17387399999998365
+    },
+    {
+      "id": "buffs/rbac-role-verb-wildcard/flow-collection-alias/vulnerable",
+      "engine": "RBACLint",
+      "expected": [
+        "RB002"
+      ],
+      "observed": [
+        "RB002"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3031949999999881
+    },
+    {
+      "id": "buffs/rbac-role-verb-wildcard/flow-collection-alias/hardened",
+      "engine": "RBACLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15757399999998256
+    },
+    {
+      "id": "buffs/rbac-token-automount/flow-root/vulnerable",
+      "engine": "RBACLint",
+      "expected": [
+        "RB013"
+      ],
+      "observed": [
+        "RB013"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.11220900000000711
+    },
+    {
+      "id": "buffs/rbac-token-automount/flow-root/hardened",
+      "engine": "RBACLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.05831800000001408
+    },
+    {
+      "id": "buffs/gha-mutable-checkout/action-alias/vulnerable",
+      "engine": "GHALint",
+      "expected": [
+        "GA003"
+      ],
+      "observed": [
+        "GA003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.8713350000000162
+    },
+    {
+      "id": "buffs/gha-mutable-checkout/action-alias/hardened",
+      "engine": "GHALint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.39552799999998456
+    },
+    {
+      "id": "buffs/gha-target-token-scope/flow-permissions/vulnerable",
+      "engine": "GHALint",
+      "expected": [
+        "GA017"
+      ],
+      "observed": [
+        "GA017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.19180700000001139
+    },
+    {
+      "id": "buffs/gha-target-token-scope/flow-permissions/hardened",
+      "engine": "GHALint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.09743199999999774
     }
   ]
 }

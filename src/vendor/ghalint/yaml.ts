@@ -1,5 +1,7 @@
 // Workflow YAML subset. Keep mapping keys and physical scalar lines separate:
 // a run: | diagnostic belongs on the offending command, not the block header.
+import { YamlReferences, yamlAnchor, type ChargeYamlExpansion } from '../yaml-references.ts'
+
 export type Node = {
   line: number
   value: string | Map<string, Node> | Node[]
@@ -25,6 +27,40 @@ export function set(n: Node, k: string, v?: Node) {
 function fail(line: number, reason: string): never {
   throw new Error(`Workflow YAML line ${line}: ${reason}`)
 }
+const aliasedScripts = new WeakSet<Node>()
+
+function copyAlias(node: Node, line: number, charge: ChargeYamlExpansion, depth: number): Node {
+  const { value } = node
+  charge(typeof value === 'string' ? value.length : 0, depth)
+  if (typeof value === 'string') {
+    const copy = { value, line, quoted: node.quoted, block: node.block }
+    if (value.includes('\n')) aliasedScripts.add(copy)
+    return copy
+  }
+  if (Array.isArray(value)) {
+    const children: Node[] = []
+    for (const child of value) children.push(copyAlias(child, line, charge, depth+1))
+    return { line, value: children }
+  }
+  const children = new Map<string, Node>()
+  for (const [key, child] of value) {
+    charge(key.length, depth)
+    children.set(key, copyAlias(child, line, charge, depth+1))
+  }
+  return { line, value: children }
+}
+
+export function sourceLine(node: Node, offset: number, column: number) {
+  if (aliasedScripts.has(node)) return node.line
+  let line = node.lines?.[offset] ?? node.line + offset
+  const folds = node.folds?.get(offset)
+  if (folds) for (const start of folds) {
+    if (start > column) break
+    line++
+  }
+  return line
+}
+
 function unquote(s: string, line: number): string {
   if (s.startsWith('"')) {
     try { return JSON.parse(s) } catch { fail(line, 'invalid double-quoted scalar') }
@@ -33,12 +69,12 @@ function unquote(s: string, line: number): string {
     if (!/^'(?:[^']|'')*'$/.test(s)) fail(line, 'invalid single-quoted scalar')
     return s.slice(1, -1).replaceAll("''", "'")
   }
-  if (/^[&*!]/.test(s) || s === '<<') fail(line, 'expand YAML tags, merges and anchors before scanning')
+  if (/^[&*!]/.test(s) || s === '<<') fail(line, 'unsupported YAML tag, merge or mapping key')
   return s
 }
 // Delimiters inside quotes, nested flow collections and expressions are data.
-function scan(s: string, delimiter: string, flow = false) {
-  let quote = '', depth = 0
+function scan(s: string, delimiter: string, flow = false, state?: { quote: string; depth: number }) {
+  let quote = state?.quote ?? '', depth = state?.depth ?? 0
   for (let i = 0; i < s.length; i++) {
     const c = s[i]
     if (quote) {
@@ -53,14 +89,29 @@ function scan(s: string, delimiter: string, flow = false) {
     else if (c === ']' || c === '}') depth--
     else if (depth === 0 && c === delimiter && (c !== ':' || flow || !s[i+1] || /\s/.test(s[i+1]))) return i
   }
-  return delimiter === 'end' && (depth > 0 || quote) ? 0 : -1
+  if (state) {
+    state.quote = quote
+    state.depth = depth
+  }
+  return -1
 }
 function add(obj: Node, key: string, value: Node) {
   if (!key || get(obj, key)) fail(value.line, 'empty or duplicate mapping key')
   set(obj, key, value)
 }
-function inline(s: string, line: number, depth: number): Node {
+function leadingLines(s: string) {
+  let lines = 0
+  for (const c of s) {
+    if (c === '\n') lines++
+    else if (!/\s/.test(c)) break
+  }
+  return lines
+}
+function inline(s: string, line: number, depth: number, refs: YamlReferences<Node>): Node {
   if (depth > 80) fail(line, 'excessive nesting')
+  const anchor = yamlAnchor(s, line, fail)
+  if (anchor) return refs.anchor(anchor.name, line, () => inline(anchor.rest, line, depth, refs))
+  if (s.startsWith('*')) return refs.aliasToken(s, line)
   const obj = s.startsWith('{'), list = s.startsWith('[')
   if (!obj && !list) {
     const value = unquote(s,line), quoted = /^["']/.test(s)
@@ -73,12 +124,13 @@ function inline(s: string, line: number, depth: number): Node {
   while (rest.trim()) {
     const comma = scan(rest, ',')
     const raw = comma < 0 ? rest : rest.slice(0, comma)
-    const part = raw.trim(), at = line + raw.slice(0, raw.indexOf(part)).split('\n').length - 1
+    const part = raw.trim(), at = line + leadingLines(raw)
     if (obj) {
       const colon = scan(part, ':', true)
       if (colon < 0) fail(at, 'expected key: value')
-      add(out, unquote(part.slice(0, colon).trim(), at), inline(part.slice(colon+1).trim(), at, depth+1))
-    } else items(out).push(inline(part, at, depth+1))
+      const value = part.slice(colon+1)
+      add(out, unquote(part.slice(0, colon).trim(), at), inline(value.trim(), at + leadingLines(value), depth+1, refs))
+    } else items(out).push(inline(part, at, depth+1, refs))
     if (comma < 0) break
     line += raw.split('\n').length - 1
     rest = rest.slice(comma+1)
@@ -119,6 +171,7 @@ function fold(content: string[], first: number): Node {
 }
 export function parseWorkflow(source: string): Node {
   const lines = source.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
+  const refs = new YamlReferences(fail, copyAlias)
   let i = 0
   function peek() {
     while (i < lines.length) {
@@ -130,13 +183,16 @@ export function parseWorkflow(source: string): Node {
       i++
     }
   }
-  function readValue(s: string, line: number, indent: number, depth: number): Node {
+  function readValue(s: string, line: number, indent: number, depth: number, indentless = true): Node {
+    if (depth > 80) fail(line, 'excessive nesting')
+    const anchor = yamlAnchor(s, line, fail)
+    if (anchor) return refs.anchor(anchor.name, line, () => readValue(anchor.rest, line, indent, depth, indentless))
     if (!s) {
       const next = peek()
-      if (next && (next.indent > indent || next.indent === indent && /^-(?:\s|$)/.test(next.s))) {
+      if (next && (next.indent > indent || indentless && next.indent === indent && /^-(?:\s|$)/.test(next.s))) {
         if (next.indent > indent && !/^-(?:\s|$)/.test(next.s) && scan(next.s, ':') < 0) {
           i++
-          return readValue(next.s, i, indent, depth+1)
+          return readValue(next.s, i, indent, depth+1, indentless)
         }
         const n = readBlock(next.indent, depth+1)
         n.line = line
@@ -167,7 +223,17 @@ export function parseWorkflow(source: string): Node {
       return { value: content.join('\n'), line, block: s, lines: content.map((_, j) => start+j+1) }
     }
     if (/^[\[{"']/.test(s)) {
-      while (scan(s, 'end') === 0 && i < lines.length) s += '\n' + clean(lines[i++].trim())
+      const state = { quote: '', depth: 0 }
+      scan(s, '', false, state)
+      if (state.quote || state.depth > 0) {
+        const parts = [s]
+        while ((state.quote || state.depth > 0) && i < lines.length) {
+          const next = clean(lines[i++].trim())
+          parts.push(next)
+          scan(next, '', false, state)
+        }
+        s = parts.join('\n')
+      }
     } else {
       let last = line, next = peek()
       while (next && next.indent > indent) {
@@ -178,7 +244,7 @@ export function parseWorkflow(source: string): Node {
         next = peek()
       }
     }
-    return inline(s, line, depth)
+    return inline(s, line, depth, refs)
   }
   function readBlock(indent: number, depth: number, first?: string): Node {
     if (depth > 80) fail(i+1, 'excessive nesting')
@@ -199,7 +265,7 @@ export function parseWorkflow(source: string): Node {
       if (seq) {
         const value = s.slice(1).trimStart()
         const child = scan(value, ':') >= 0 ? readBlock(indent + s.length-value.length, depth+1, value)
-          : value ? readValue(value, line, indent, depth) : readValue('', line, indent+1, depth)
+          : value ? readValue(value, line, indent, depth, false) : readValue('', line, indent+1, depth)
         items(out).push(child)
       } else {
         const colon = scan(s, ':')
@@ -212,7 +278,7 @@ export function parseWorkflow(source: string): Node {
   if (peek()?.s === '---') i++
   const first = peek()
   if (!first) fail(1, 'empty workflow')
-  const root = first.s.startsWith('{') ? readValue(first.s, ++i, first.indent, 0) : readBlock(first.indent, 0)
+  const root = /^[{&]/.test(first.s) ? readValue(first.s, ++i, first.indent, 0) : readBlock(first.indent, 0)
   if (peek()?.s === '...') i++
   if (peek()) fail(i+1, 'unexpected trailing content')
   const jobs = get(root, 'jobs')
@@ -223,6 +289,7 @@ export function parseWorkflow(source: string): Node {
     if (steps && !Array.isArray(steps.value)) fail(steps.line, 'expected steps sequence')
     for (const step of items(steps)) if (!(step.value instanceof Map)) fail(step.line, 'expected step mapping')
   }
+  refs.mark(root)
   return root
 }
 

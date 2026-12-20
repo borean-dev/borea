@@ -13,6 +13,7 @@ import { audit as auditCors, rules as corsRules } from '../../vendor/corsgate/in
 import { auditInput as auditJwtInput, auditRaw as auditJwt, ruleList as jwtRules } from '../../vendor/jwtlint/rules.ts'
 import { auditRaw as auditOAuth, ruleList as oauthRules } from '../../vendor/oauthlint/rules.ts'
 import type { Adapter, RawFinding } from '../types.ts'
+import { llmTextRules, mcpTextRules, scanLlmText, scanMcpText } from './agent-text.ts'
 import { rulesFor, type RuleEntry } from './shared.ts'
 
 // Use the catalog's static descriptions and remediation. Vendor reports may
@@ -231,9 +232,11 @@ export const appAdapters = {
     },
   },
   MCPGuard: {
-    rules: rulesFor('MCPGuard', mcpRules.map(({ id, title, severity, risk, fix }) => ({ id, title, severity, summary: risk, fix }))),
+    rules: rulesFor('MCPGuard', [
+      ...mcpRules.map(({ id, title, severity, risk, fix }) => ({ id, title, severity, summary: risk, fix })), ...mcpTextRules,
+    ]),
     scan({ content }) {
-      return scanMcp(content).map(locationFinding)
+      return [...scanMcp(content).map(locationFinding), ...scanMcpText(content)]
     },
     fixRules: ['MG003'],
     fix({ content }, active) {
@@ -251,9 +254,14 @@ export const appAdapters = {
     },
   },
   LLMGate: {
-    rules: rulesFor('LLMGate', llmRules.map(ruleEntry)),
-    scan({ file, content }) {
-      return auditPrompt(content, { filename: file }).findings.map(({ rule, line, severity }) => ({ ruleId: rule, line, severity }))
+    rules: rulesFor('LLMGate', [...llmRules.map(ruleEntry), ...llmTextRules]),
+    scan({ file, content, kind }) {
+      const docs = kind === 'agent-doc'
+      const findings = scanLlmText(content, /\.json$/i.test(file), docs)
+      if (!docs) for (const { rule, line, severity } of auditPrompt(content, { filename: file }).findings) {
+        findings.push({ ruleId: rule, line, severity })
+      }
+      return findings
     },
   },
   NginxSec: {

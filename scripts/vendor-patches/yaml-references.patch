@@ -1,0 +1,892 @@
+diff --git a/src/vendor/ghalint/index.ts b/src/vendor/ghalint/index.ts
+index 6d9a783..abce0b0 100644
+--- a/src/vendor/ghalint/index.ts
++++ b/src/vendor/ghalint/index.ts
+@@ -1,4 +1,4 @@
+-import { parseWorkflow, stringify, get, entries, items, set, text, map, scalar, type Node } from './yaml.ts'
++import { parseWorkflow, stringify, get, entries, items, set, text, map, scalar, sourceLine, type Node } from './yaml.ts'
+ import { checkout, download, rules, levels, type RuleId, type Severity } from './rules.ts'
+ import { artifactConsumers, ArtifactChecks } from './artifacts.ts'
+ export type { Severity }
+@@ -101,13 +101,7 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
+   function flag(rule: RuleId, node: Node, offset = 0, column = 0) {
+     if (policy.waivers?.some(w => w.rule === rule)) return false
+     const [severity,title,scenario,fix] = rules[rule]
+-    let line = node.lines?.[offset] ?? node.line + offset
+-    const folds = node.folds?.get(offset)
+-    if (folds) for (const start of folds) {
+-      if (start > column) break
+-      line++
+-    }
+-    findings.push({ rule,severity,title,scenario,fix,line })
++    findings.push({ rule,severity,title,scenario,fix,line:sourceLine(node,offset,column) })
+     return true
+   }
+   function inspectScope(n: Node) {
+diff --git a/src/vendor/ghalint/yaml.ts b/src/vendor/ghalint/yaml.ts
+index 0deebda..6224cba 100644
+--- a/src/vendor/ghalint/yaml.ts
++++ b/src/vendor/ghalint/yaml.ts
+@@ -1,5 +1,7 @@
+ // Workflow YAML subset. Keep mapping keys and physical scalar lines separate:
+ // a run: | diagnostic belongs on the offending command, not the block header.
++import { YamlReferences, yamlAnchor, type ChargeYamlExpansion } from '../yaml-references.ts'
++
+ export type Node = {
+   line: number
+   value: string | Map<string, Node> | Node[]
+@@ -25,6 +27,40 @@ export function set(n: Node, k: string, v?: Node) {
+ function fail(line: number, reason: string): never {
+   throw new Error(`Workflow YAML line ${line}: ${reason}`)
+ }
++const aliasedScripts = new WeakSet<Node>()
++
++function copyAlias(node: Node, line: number, charge: ChargeYamlExpansion, depth: number): Node {
++  const { value } = node
++  charge(typeof value === 'string' ? value.length : 0, depth)
++  if (typeof value === 'string') {
++    const copy = { value, line, quoted: node.quoted, block: node.block }
++    if (value.includes('\n')) aliasedScripts.add(copy)
++    return copy
++  }
++  if (Array.isArray(value)) {
++    const children: Node[] = []
++    for (const child of value) children.push(copyAlias(child, line, charge, depth+1))
++    return { line, value: children }
++  }
++  const children = new Map<string, Node>()
++  for (const [key, child] of value) {
++    charge(key.length, depth)
++    children.set(key, copyAlias(child, line, charge, depth+1))
++  }
++  return { line, value: children }
++}
++
++export function sourceLine(node: Node, offset: number, column: number) {
++  if (aliasedScripts.has(node)) return node.line
++  let line = node.lines?.[offset] ?? node.line + offset
++  const folds = node.folds?.get(offset)
++  if (folds) for (const start of folds) {
++    if (start > column) break
++    line++
++  }
++  return line
++}
++
+ function unquote(s: string, line: number): string {
+   if (s.startsWith('"')) {
+     try { return JSON.parse(s) } catch { fail(line, 'invalid double-quoted scalar') }
+@@ -33,12 +69,12 @@ function unquote(s: string, line: number): string {
+     if (!/^'(?:[^']|'')*'$/.test(s)) fail(line, 'invalid single-quoted scalar')
+     return s.slice(1, -1).replaceAll("''", "'")
+   }
+-  if (/^[&*!]/.test(s) || s === '<<') fail(line, 'expand YAML tags, merges and anchors before scanning')
++  if (/^[&*!]/.test(s) || s === '<<') fail(line, 'unsupported YAML tag, merge or mapping key')
+   return s
+ }
+ // Delimiters inside quotes, nested flow collections and expressions are data.
+-function scan(s: string, delimiter: string, flow = false) {
+-  let quote = '', depth = 0
++function scan(s: string, delimiter: string, flow = false, state?: { quote: string; depth: number }) {
++  let quote = state?.quote ?? '', depth = state?.depth ?? 0
+   for (let i = 0; i < s.length; i++) {
+     const c = s[i]
+     if (quote) {
+@@ -53,14 +89,29 @@ function scan(s: string, delimiter: string, flow = false) {
+     else if (c === ']' || c === '}') depth--
+     else if (depth === 0 && c === delimiter && (c !== ':' || flow || !s[i+1] || /\s/.test(s[i+1]))) return i
+   }
+-  return delimiter === 'end' && (depth > 0 || quote) ? 0 : -1
++  if (state) {
++    state.quote = quote
++    state.depth = depth
++  }
++  return -1
+ }
+ function add(obj: Node, key: string, value: Node) {
+   if (!key || get(obj, key)) fail(value.line, 'empty or duplicate mapping key')
+   set(obj, key, value)
+ }
+-function inline(s: string, line: number, depth: number): Node {
++function leadingLines(s: string) {
++  let lines = 0
++  for (const c of s) {
++    if (c === '\n') lines++
++    else if (!/\s/.test(c)) break
++  }
++  return lines
++}
++function inline(s: string, line: number, depth: number, refs: YamlReferences<Node>): Node {
+   if (depth > 80) fail(line, 'excessive nesting')
++  const anchor = yamlAnchor(s, line, fail)
++  if (anchor) return refs.anchor(anchor.name, line, () => inline(anchor.rest, line, depth, refs))
++  if (s.startsWith('*')) return refs.aliasToken(s, line)
+   const obj = s.startsWith('{'), list = s.startsWith('[')
+   if (!obj && !list) {
+     const value = unquote(s,line), quoted = /^["']/.test(s)
+@@ -73,12 +124,13 @@ function inline(s: string, line: number, depth: number): Node {
+   while (rest.trim()) {
+     const comma = scan(rest, ',')
+     const raw = comma < 0 ? rest : rest.slice(0, comma)
+-    const part = raw.trim(), at = line + raw.slice(0, raw.indexOf(part)).split('\n').length - 1
++    const part = raw.trim(), at = line + leadingLines(raw)
+     if (obj) {
+       const colon = scan(part, ':', true)
+       if (colon < 0) fail(at, 'expected key: value')
+-      add(out, unquote(part.slice(0, colon).trim(), at), inline(part.slice(colon+1).trim(), at, depth+1))
+-    } else items(out).push(inline(part, at, depth+1))
++      const value = part.slice(colon+1)
++      add(out, unquote(part.slice(0, colon).trim(), at), inline(value.trim(), at + leadingLines(value), depth+1, refs))
++    } else items(out).push(inline(part, at, depth+1, refs))
+     if (comma < 0) break
+     line += raw.split('\n').length - 1
+     rest = rest.slice(comma+1)
+@@ -119,6 +171,7 @@ function fold(content: string[], first: number): Node {
+ }
+ export function parseWorkflow(source: string): Node {
+   const lines = source.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
++  const refs = new YamlReferences(fail, copyAlias)
+   let i = 0
+   function peek() {
+     while (i < lines.length) {
+@@ -130,13 +183,16 @@ export function parseWorkflow(source: string): Node {
+       i++
+     }
+   }
+-  function readValue(s: string, line: number, indent: number, depth: number): Node {
++  function readValue(s: string, line: number, indent: number, depth: number, indentless = true): Node {
++    if (depth > 80) fail(line, 'excessive nesting')
++    const anchor = yamlAnchor(s, line, fail)
++    if (anchor) return refs.anchor(anchor.name, line, () => readValue(anchor.rest, line, indent, depth, indentless))
+     if (!s) {
+       const next = peek()
+-      if (next && (next.indent > indent || next.indent === indent && /^-(?:\s|$)/.test(next.s))) {
++      if (next && (next.indent > indent || indentless && next.indent === indent && /^-(?:\s|$)/.test(next.s))) {
+         if (next.indent > indent && !/^-(?:\s|$)/.test(next.s) && scan(next.s, ':') < 0) {
+           i++
+-          return readValue(next.s, i, indent, depth+1)
++          return readValue(next.s, i, indent, depth+1, indentless)
+         }
+         const n = readBlock(next.indent, depth+1)
+         n.line = line
+@@ -167,7 +223,17 @@ export function parseWorkflow(source: string): Node {
+       return { value: content.join('\n'), line, block: s, lines: content.map((_, j) => start+j+1) }
+     }
+     if (/^[\[{"']/.test(s)) {
+-      while (scan(s, 'end') === 0 && i < lines.length) s += '\n' + clean(lines[i++].trim())
++      const state = { quote: '', depth: 0 }
++      scan(s, '', false, state)
++      if (state.quote || state.depth > 0) {
++        const parts = [s]
++        while ((state.quote || state.depth > 0) && i < lines.length) {
++          const next = clean(lines[i++].trim())
++          parts.push(next)
++          scan(next, '', false, state)
++        }
++        s = parts.join('\n')
++      }
+     } else {
+       let last = line, next = peek()
+       while (next && next.indent > indent) {
+@@ -178,7 +244,7 @@ export function parseWorkflow(source: string): Node {
+         next = peek()
+       }
+     }
+-    return inline(s, line, depth)
++    return inline(s, line, depth, refs)
+   }
+   function readBlock(indent: number, depth: number, first?: string): Node {
+     if (depth > 80) fail(i+1, 'excessive nesting')
+@@ -199,7 +265,7 @@ export function parseWorkflow(source: string): Node {
+       if (seq) {
+         const value = s.slice(1).trimStart()
+         const child = scan(value, ':') >= 0 ? readBlock(indent + s.length-value.length, depth+1, value)
+-          : value ? readValue(value, line, indent, depth) : readValue('', line, indent+1, depth)
++          : value ? readValue(value, line, indent, depth, false) : readValue('', line, indent+1, depth)
+         items(out).push(child)
+       } else {
+         const colon = scan(s, ':')
+@@ -212,7 +278,7 @@ export function parseWorkflow(source: string): Node {
+   if (peek()?.s === '---') i++
+   const first = peek()
+   if (!first) fail(1, 'empty workflow')
+-  const root = first.s.startsWith('{') ? readValue(first.s, ++i, first.indent, 0) : readBlock(first.indent, 0)
++  const root = /^[{&]/.test(first.s) ? readValue(first.s, ++i, first.indent, 0) : readBlock(first.indent, 0)
+   if (peek()?.s === '...') i++
+   if (peek()) fail(i+1, 'unexpected trailing content')
+   const jobs = get(root, 'jobs')
+@@ -223,6 +289,7 @@ export function parseWorkflow(source: string): Node {
+     if (steps && !Array.isArray(steps.value)) fail(steps.line, 'expected steps sequence')
+     for (const step of items(steps)) if (!(step.value instanceof Map)) fail(step.line, 'expected step mapping')
+   }
++  refs.mark(root)
+   return root
+ }
+ 
+diff --git a/src/vendor/kubegate/yaml.ts b/src/vendor/kubegate/yaml.ts
+index fa0417a..18940bc 100644
+--- a/src/vendor/kubegate/yaml.ts
++++ b/src/vendor/kubegate/yaml.ts
+@@ -1,6 +1,8 @@
+ // Bounded YAML 1.2 subset parser with source line metadata and multi-document support.
+ // No tags, constructors, implicit dates or external loads. Pure TypeScript, no runtime APIs.
+ 
++import { YamlExpansionBudget, YamlReferences, yamlAnchor, yamlReferenceEnd, type ChargeYamlExpansion } from '../yaml-references.ts';
++
+ export type Scalar = string | number | boolean | null;
+ export interface YMap {
+   kind: 'map';
+@@ -31,7 +33,6 @@ interface RawLine {
+ 
+ function stripComment(s: string): string {
+   let quote = '';
+-  let depth = 0;
+   for (let i = 0; i < s.length; i++) {
+     const c = s[i];
+     if (quote) {
+@@ -41,8 +42,6 @@ function stripComment(s: string): string {
+         else quote = '';
+       }
+     } else if ((c === '"' || c === "'") && (!i || /[\s,:[{]/.test(s[i - 1]))) quote = c;
+-    else if (c === '[' || c === '{') depth++;
+-    else if (c === ']' || c === '}') depth--;
+     else if (c === '#' && (!i || /\s/.test(s[i - 1]))) return s.slice(0, i).trimEnd();
+   }
+   return s.trimEnd();
+@@ -67,9 +66,8 @@ function findColon(s: string): number {
+   return -1;
+ }
+ 
+-function flowIncomplete(s: string): boolean {
+-  let quote = '';
+-  let depth = 0;
++function scanFlowLine(s: string, state?: { quote: string; depth: number }) {
++  let quote = state?.quote ?? '', depth = state?.depth ?? 0;
+   for (let i = 0; i < s.length; i++) {
+     const c = s[i];
+     if (quote) {
+@@ -78,88 +76,101 @@ function flowIncomplete(s: string): boolean {
+         if (c === "'" && s[i + 1] === c) i++;
+         else quote = '';
+       }
+-    } else if (c === '"' || c === "'") quote = c;
++    } else if ((c === '"' || c === "'") && (!i || /[\s,:[{]/.test(s[i - 1]))) quote = c;
+     else if (c === '[' || c === '{') depth++;
+     else if (c === ']' || c === '}') depth--;
+   }
+-  return !!quote || depth > 0;
++  if (!quote && depth <= 0) return;
++  if (!state) return { quote, depth };
++  state.quote = quote;
++  state.depth = depth;
++  return state;
+ }
+ 
+-function parseFlow(s: string, no: number): unknown {
++function flowError(line: number, message: string): never {
++  throw new Error(`YAML line ${line}: ${message}`);
++}
++
++function parseFlow(s: string, line: number, refs: YamlReferences<YNode>): YNode {
+   let i = 0;
+-  function fail(msg: string): never {
+-    throw new Error(`YAML line ${no}: ${msg}`);
++  function advance() {
++    if (s[i++] === '\n') line++;
+   }
+   function space() {
+-    while (i < s.length && /\s/.test(s[i])) i++;
++    while (i < s.length && /\s/.test(s[i])) advance();
+   }
+-  function read(depth: number, key = false): unknown {
+-    if (depth > 80) fail('value nested too deeply');
+-    space();
+-    const c = s[i];
++  function atom(key: boolean): Scalar {
++    const start = i, at = line, c = s[i];
+     if (c === '"' || c === "'") {
+-      const start = i;
+-      i++;
+-      while (i < s.length) {
+-        if (s[i] === '\\' && c === '"') i += 2;
+-        else if (s[i] === c) {
++      for (i++; i < s.length;) {
++        if (s[i] === '\\' && c === '"') {
++          i++;
++          advance();
++        } else if (s[i] === c) {
+           if (c === "'" && s[i + 1] === c) {
+             i += 2;
+             continue;
+           }
+-          i++;
+-          const raw = s.slice(start, i);
+-          if (c === '"') {
+-            try {
+-              return JSON.parse(raw);
+-            } catch {
+-              fail('invalid double-quoted string');
+-            }
++          const raw = s.slice(start, ++i).replaceAll('\n', ' ');
++          if (c === "'") return raw.slice(1, -1).replaceAll("''", "'");
++          try {
++            return JSON.parse(raw);
++          } catch {
++            flowError(at, 'invalid double-quoted string');
+           }
+-          return raw.slice(1, -1).replace(/''/g, "'");
+-        } else i++;
++        } else advance();
+       }
+-      fail('unclosed quote');
++      flowError(at, 'unclosed quote');
+     }
+-    if (c === '[' || c === '{') {
+-      const end = c === '[' ? ']' : '}';
+-      const out: unknown[] | Record<string, unknown> = c === '[' ? [] : Object.create(null);
+-      i++;
+-      space();
+-      while (s[i] !== end) {
+-        if (i >= s.length) fail('unclosed flow collection');
+-        if (Array.isArray(out)) out.push(read(depth + 1));
+-        else {
+-          const name = read(depth + 1, true);
+-          space();
+-          if (typeof name !== 'string' || s[i] !== ':') fail('expected key: value');
+-          i++;
+-          out[name] = read(depth + 1);
+-        }
++    while (i < s.length && !',]}'.includes(s[i]) && !(key && s[i] === ':')) advance();
++    const token = s.slice(start, i).trim().replaceAll('\n', ' ');
++    if (!token) flowError(at, 'missing value');
++    if (/^[&*!]/.test(token) || key && token === '<<') flowError(at, 'unsupported tag, merge or mapping key');
++    return key ? token : scalarFromPlain(token);
++  }
++  function read(depth: number): YNode {
++    space();
++    const at = line, c = s[i];
++    if (depth > 80) flowError(at, 'value nested too deeply');
++    if (c === '&' || c === '*') {
++      const end = yamlReferenceEnd(s, i, at, flowError), name = s.slice(i + 1, end);
++      i = end;
++      if (c === '*') return refs.alias(name, at);
++      if (s[i] === '{' || s[i] === '[') flowError(at, 'expected whitespace after YAML anchor');
++      return refs.anchor(name, at, () => {
+         space();
+-        if (s[i] === end) break;
+-        if (s[i] !== ',') fail('expected comma');
+-        i++;
++        if (!s[i] || ',]}'.includes(s[i])) return { kind: 'scalar', line: at, value: null };
++        if (s[i] === '*' || s[i] === '&') flowError(line, 'invalid YAML anchor value');
++        return read(depth);
++      });
++    }
++    if (c !== '[' && c !== '{') return { kind: 'scalar', line: at, value: atom(false) };
++    const end = c === '[' ? ']' : '}';
++    const out: YSeq | YMap = c === '[' ? { kind: 'seq', line: at, items: [] } : { kind: 'map', line: at, entries: [] };
++    i++;
++    space();
++    while (s[i] !== end) {
++      if (i >= s.length) flowError(line, 'unclosed flow collection');
++      if (out.kind === 'seq') out.items.push(read(depth + 1));
++      else {
++        const keyLine = line, name = atom(true);
+         space();
++        if (typeof name !== 'string' || s[i] !== ':') flowError(line, 'expected key: value');
++        i++;
++        out.entries.push({ key: name, line: keyLine, value: read(depth + 1) });
+       }
++      space();
++      if (s[i] === end) break;
++      if (s[i] !== ',') flowError(line, 'expected comma');
+       i++;
+-      return out;
+-    }
+-    const start = i;
+-    if (key) {
+-      while (i < s.length && s[i] !== ':' && s[i] !== ',' && s[i] !== '}' && s[i] !== ']') i++;
+-    } else {
+-      while (i < s.length && !',]}'.includes(s[i])) i++;
++      space();
+     }
+-    const token = s.slice(start, i).trim();
+-    if (!token) fail('missing value');
+-    if (token.startsWith('*') || token.startsWith('!')) fail('unsupported alias or tag');
+-    if (key) return token;
+-    return scalarFromPlain(token);
++    i++;
++    return out;
+   }
+   const result = read(0);
+   space();
+-  if (i !== s.length) fail('unexpected trailing text');
++  if (i !== s.length) flowError(line, 'unexpected trailing text');
+   return result;
+ }
+ 
+@@ -188,7 +199,23 @@ function wrap(value: unknown, line: number): YNode {
+   return { kind: 'scalar', value: String(value), line };
+ }
+ 
+-function parseDocument(raw: RawLine[], filename: string): YNode | null {
++function copyAlias(node: YNode, line: number, charge: ChargeYamlExpansion, depth: number): YNode {
++  charge(node.kind === 'scalar' && typeof node.value === 'string' ? node.value.length : 0, depth);
++  if (node.kind === 'scalar') return { kind: 'scalar', line, value: node.value };
++  if (node.kind === 'seq') {
++    const items: YNode[] = [];
++    for (const item of node.items) items.push(copyAlias(item, line, charge, depth + 1));
++    return { kind: 'seq', line, items };
++  }
++  const entries: YEntry[] = [];
++  for (const { key, value } of node.entries) {
++    charge(key.length, depth);
++    entries.push({ key, line, value: copyAlias(value, line, charge, depth + 1) });
++  }
++  return { kind: 'map', line, entries };
++}
++
++function parseDocument(raw: RawLine[], filename: string, budget: YamlExpansionBudget): YNode | null {
+   // Reject tabs in indentation for non-empty lines.
+   for (const l of raw) {
+     const ind = l.raw.search(/\S/);
+@@ -199,6 +226,8 @@ function parseDocument(raw: RawLine[], filename: string): YNode | null {
+   function fail(message: string, no?: number): never {
+     throw new Error(`${filename}:${no ?? raw[pos]?.no ?? 1}: ${message}`);
+   }
++  const failReference = (line: number, reason: string): never => fail(reason, line);
++  const refs = new YamlReferences(failReference, copyAlias, budget);
+   function skip() {
+     while (pos < raw.length) {
+       const t = raw[pos].raw.trim();
+@@ -223,37 +252,13 @@ function parseDocument(raw: RawLine[], filename: string): YNode | null {
+     const k = keyText.trim();
+     if (!k) fail('empty mapping key', no);
+     if (k.startsWith('"') || k.startsWith("'")) {
+-      const v = parseFlow(k, no);
+-      if (typeof v !== 'string') fail('invalid mapping key', no);
+-      return v;
++      const node = parseFlow(k, no, refs);
++      if (node.kind !== 'scalar' || typeof node.value !== 'string') fail('invalid mapping key', no);
++      return node.value;
+     }
++    if (/^[&*!]/.test(k) || k === '<<') fail('unsupported tag, merge or mapping key', no);
+     return k;
+   }
+-  function balanced(text: string): boolean {
+-    return !flowIncomplete(text);
+-  }
+-  function parseScalarText(text: string, no: number): YNode {
+-    const t = text.trim();
+-    if (!t) return { kind: 'scalar', value: null, line: no };
+-    if (t.startsWith('{') || t.startsWith('[')) {
+-      let v: unknown;
+-      try {
+-        v = parseFlow(t, no);
+-      } catch (err) {
+-        throw new Error(err instanceof Error ? err.message : `${filename}:${no}: invalid flow value`);
+-      }
+-      return wrap(v, no);
+-    }
+-    if (t.startsWith('"')) {
+-      const v = parseFlow(t, no);
+-      return { kind: 'scalar', value: v as Scalar, line: no };
+-    }
+-    if (t.startsWith("'")) {
+-      const v = parseFlow(t, no);
+-      return { kind: 'scalar', value: v as Scalar, line: no };
+-    }
+-    return { kind: 'scalar', value: scalarFromPlain(t), line: no };
+-  }
+   function parseBlockScalar(header: string, parentIndent: number, no: number): YNode {
+     const style = header[0];
+     const chomp = header.includes('-') ? '-' : header.includes('+') ? '+' : '';
+@@ -287,26 +292,34 @@ function parseDocument(raw: RawLine[], filename: string): YNode | null {
+     else if (chomp === '') text += collected.length ? '\n' : '';
+     return { kind: 'scalar', value: text, line: no };
+   }
+-  function parseValue(rest: string, parentIndent: number, no: number): YNode {
+-    const t = rest.trim();
++  function parseValue(t: string, parentIndent: number, no: number, depth: number, indentless = true): YNode {
++    const anchor = yamlAnchor(t, no, failReference);
++    if (anchor) return refs.anchor(anchor.name, no, () => parseValue(anchor.rest, parentIndent, no, depth, indentless));
+     if (!t) {
+       const cur = info();
+-      if (!cur) return { kind: 'scalar', value: null, line: no };
+-      if (cur.indent > parentIndent || (cur.indent === parentIndent && /^-(?:\s|$)/.test(cur.text)))
+-        return parseBlockAt(cur.indent);
++      if (cur && (cur.indent > parentIndent || indentless && cur.indent === parentIndent && /^-(?:\s|$)/.test(cur.text)))
++        return parseBlockAt(cur.indent, depth + 1);
+       return { kind: 'scalar', value: null, line: no };
+     }
++    if (t.startsWith('*')) return refs.aliasToken(t, no);
++    if (t.startsWith('!')) fail('unsupported YAML tag', no);
+     if (/^[|>][+-]?[1-9]?$/.test(t) || /^[|>][1-9]?[+-]?$/.test(t)) return parseBlockScalar(t, parentIndent, no);
+     let text = t;
+-    while (!balanced(text)) {
+-      if (pos >= raw.length) fail('unterminated flow value', no);
+-      const next = stripComment(raw[pos].raw.trim());
+-      pos++;
+-      text += ' ' + next;
++    let state = scanFlowLine(text);
++    if (state) {
++      const lines = [text];
++      do {
++        if (pos >= raw.length) fail('unterminated flow value', no);
++        const next = stripComment(raw[pos++].raw.trim());
++        lines.push(next);
++        state = scanFlowLine(next, state);
++      } while (state);
++      text = lines.join('\n');
+     }
+-    return parseScalarText(text, no);
++    if (/^[{["']/.test(text)) return parseFlow(text, no, refs);
++    return { kind: 'scalar', value: scalarFromPlain(text.replaceAll('\n', ' ')), line: no };
+   }
+-  function parseMapEntries(indent: number, first?: { text: string; no: number }): YMap {
++  function parseMapEntries(indent: number, depth: number, first?: { text: string; no: number }): YMap {
+     const entries: YEntry[] = [];
+     let startLine = first?.no;
+     let pending = first;
+@@ -334,12 +347,12 @@ function parseDocument(raw: RawLine[], filename: string): YNode | null {
+       const key = parseKey(text.slice(0, colon), no);
+       const rest = text.slice(colon + 1).trim();
+       if (!already) pos++;
+-      const value = parseValue(rest, indent, no);
++      const value = parseValue(rest, indent, no, depth);
+       entries.push({ key, line: no, value });
+     }
+     return { kind: 'map', entries, line: startLine ?? raw[pos]?.no ?? 1 };
+   }
+-  function parseSeq(indent: number): YSeq {
++  function parseSeq(indent: number, depth: number): YSeq {
+     const items: YNode[] = [];
+     const start = info();
+     const startLine = start?.no ?? 1;
+@@ -355,32 +368,31 @@ function parseDocument(raw: RawLine[], filename: string): YNode | null {
+       const content = afterDash.trimStart().trimEnd();
+       const contentIndent = indent + 1 + spaces;
+       pos++;
+-      if (!content) {
+-        const nxt = info();
+-        if (nxt && nxt.indent > indent) items.push(parseBlockAt(nxt.indent));
+-        else items.push({ kind: 'scalar', value: null, line: no });
+-      } else if (!/^[\[{]/.test(content) && findColon(content) >= 0) {
+-        items.push(parseMapEntries(contentIndent, { text: content, no }));
++      if (content && findColon(content) >= 0) {
++        if (depth >= 80) fail('value nested too deeply', no);
++        items.push(parseMapEntries(contentIndent, depth + 1, { text: content, no }));
+       } else {
+-        items.push(parseValue(content, indent, no));
++        items.push(parseValue(content, indent, no, depth, false));
+       }
+     }
+     return { kind: 'seq', items, line: startLine };
+   }
+-  function parseBlockAt(indent: number): YNode {
++  function parseBlockAt(indent: number, depth: number): YNode {
+     const cur = info();
+     if (!cur) return { kind: 'scalar', value: null, line: 1 };
++    if (depth > 80) fail('value nested too deeply', cur.no);
+     if (cur.indent > indent) fail('unexpected indentation', cur.no);
+-    if (/^-(?:\s|$)/.test(cur.text)) return parseSeq(cur.indent);
+-    if (findColon(cur.text) >= 0) return parseMapEntries(cur.indent);
++    if (/^-(?:\s|$)/.test(cur.text)) return parseSeq(cur.indent, depth);
++    if (findColon(cur.text) >= 0) return parseMapEntries(cur.indent, depth);
+     pos++;
+-    return parseScalarText(cur.text, cur.no);
++    return parseValue(cur.text, cur.indent, cur.no, depth, false);
+   }
+   const first = info();
+   if (!first) return null;
+-  const node = parseBlockAt(first.indent);
++  const node = parseBlockAt(first.indent, 0);
+   const extra = info();
+   if (extra) fail('unexpected trailing content', extra.no);
++  refs.mark(node);
+   return node;
+ }
+ 
+@@ -399,10 +411,11 @@ export function parseYamlDocuments(input: string, filename = 'manifest.yaml'): Y
+   }
+   const rawLines = clean.split('\n').map((line, idx) => ({ raw: line, no: idx + 1 }));
+   const docs: YNode[] = [];
++  const budget = new YamlExpansionBudget();
+   let segment: RawLine[] = [];
+   function flush() {
+     if (segment.some((l) => l.raw.trim() && !l.raw.trim().startsWith('#'))) {
+-      const node = parseDocument(segment, filename);
++      const node = parseDocument(segment, filename, budget);
+       if (node) docs.push(node);
+     }
+     segment = [];
+diff --git a/src/vendor/rbaclint/yaml.ts b/src/vendor/rbaclint/yaml.ts
+index eca2133..d270478 100644
+--- a/src/vendor/rbaclint/yaml.ts
++++ b/src/vendor/rbaclint/yaml.ts
+@@ -1,4 +1,5 @@
+ // Kubernetes manifest subset. Reject unsupported YAML rather than auditing a partial grant.
++import { YamlExpansionBudget, YamlReferences, yamlAnchor, yamlReferenceEnd, type ChargeYamlExpansion } from '../yaml-references.ts'
+ type MapValue = Record<string, unknown>
+ type Line = { n: number; indent: number; text: string }
+ function fail(line: number, reason: string): never { throw new Error(`Line ${line}: ${reason}`) }
+@@ -10,6 +11,21 @@ function record(n: number): MapValue {
+   locations.set(v, n)
+   return v
+ }
++function copyAlias(node: unknown, line: number, charge: ChargeYamlExpansion, depth: number): unknown {
++  charge(typeof node === 'string' ? node.length : 0, depth)
++  if (Array.isArray(node)) {
++    const children: unknown[] = []
++    for (const child of node) children.push(copyAlias(child, line, charge, depth+1))
++    return children
++  }
++  if (!mapping(node)) return node
++  const copy = record(line)
++  for (const key in node) {
++    charge(key.length, depth)
++    copy[key] = copyAlias(node[key], line, charge, depth+1)
++  }
++  return copy
++}
+ function put(target: MapValue, key: string, v: unknown, n: number) {
+   if (!key || key === '<<' || Object.hasOwn(target, key)) fail(n, 'Missing, duplicate or merged key')
+   target[key] = v
+@@ -39,33 +55,49 @@ function quoted(s: string, start: number, n: number) {
+   }
+   return fail(n, 'Unterminated quote')
+ }
+-function flow(s: string, n: number) {
++function flow(s: string, n: number, refs: YamlReferences<unknown>) {
+   let i = 0
+-  function space() { while (i < s.length && /\s/.test(s[i])) i++ }
++  function space() {
++    while (i < s.length && /\s/.test(s[i])) if (s[i++] === '\n') n++
++  }
+   function atom(key: boolean) {
+-    space()
+-    const start = i
++    const start = i, at = n
+     if (s[i] === '"' || s[i] === "'") i = quoted(s, i, n)
+-    else while (i < s.length && !',]}[{'.includes(s[i]) && !(key && s[i] === ':')) i++
+-    const part = s.slice(start, i).trim()
+-    if (!part) fail(n, 'Missing flow value')
+-    return scalar(part, n)
++    else while (i < s.length && !',]}[{'.includes(s[i]) && !(key && s[i] === ':')) {
++      if (s[i++] === '\n') n++
++    }
++    const part = s.slice(start, i).trim().replaceAll('\n', ' ')
++    if (!part) fail(at, 'Missing flow value')
++    return scalar(part, at)
+   }
+   function value(depth: number): unknown {
+-    if (depth > 64) fail(n, 'Nesting limit exceeded')
+     space()
+-    const list = s[i] === '['
+-    if (!list && s[i] !== '{') return atom(false)
++    const at = n, c = s[i]
++    if (depth > 64) fail(at, 'Nesting limit exceeded')
++    if (c === '&' || c === '*') {
++      const end = yamlReferenceEnd(s, i, at, fail), name = s.slice(i+1, end)
++      i = end
++      if (c === '*') return refs.alias(name, at)
++      if (s[i] === '{' || s[i] === '[') fail(at, 'Expected whitespace after YAML anchor')
++      return refs.anchor(name, at, () => {
++        space()
++        if (!s[i] || ',]}'.includes(s[i])) return null
++        if (s[i] === '&' || s[i] === '*') fail(n, 'Invalid YAML anchor value')
++        return value(depth)
++      })
++    }
++    const list = c === '['
++    if (!list && c !== '{') return atom(false)
+     const end = list ? ']' : '}'
+     i++; space()
+-    const out: unknown[] | MapValue = list ? [] : record(n)
++    const out: unknown[] | MapValue = list ? [] : record(at)
+     while (s[i] !== end) {
+       if (Array.isArray(out)) out.push(value(depth + 1))
+       else {
+-        const key = atom(true)
++        const line = n, key = atom(true)
+         space()
+         if (typeof key !== 'string' || s[i++] !== ':') fail(n, 'Expected mapping key')
+-        put(out, key, value(depth + 1), n)
++        put(out, key, value(depth + 1), line)
+       }
+       space()
+       if (s[i] === end) break
+@@ -81,14 +113,25 @@ function flow(s: string, n: number) {
+   return result
+ }
+ function colon(s: string, n: number) {
+-  if (s.startsWith('[') || s.startsWith('{')) return -1
++  if (/^[\[{&*]/.test(s)) return -1
+   const start = s[0] === '"' || s[0] === "'" ? quoted(s, 0, n) : 0
+   for (let i = start; i < s.length; i++) if (s[i] === ':' && (!s[i+1] || /\s/.test(s[i+1]))) return i
+   return -1
+ }
+ const dash = (s: string) => /^-(?:\s|$)/.test(s)
+-function block(lines: Line[]) {
++function block(lines: Line[], budget: YamlExpansionBudget) {
+   let i = 0
++  const refs = new YamlReferences(fail, copyAlias, budget)
++  function readValue(text: string, n: number, indent: number, depth: number, indentless: boolean): unknown {
++    const anchor = yamlAnchor(text, n, fail)
++    if (anchor) return refs.anchor(anchor.name, n, () => readValue(anchor.rest, n, indent, depth, indentless))
++    if (text.startsWith('*')) return refs.aliasToken(text, n)
++    if (text[0] === '[' || text[0] === '{') return flow(text, n, refs)
++    if (text) return scalar(text, n)
++    const next = lines[i]
++    if (next && (next.indent > indent || indentless && next.indent === indent && dash(next.text))) return parse(next.indent, depth+1)
++    return null
++  }
+   function parse(indent: number, depth: number): unknown {
+     const first = lines[i]
+     if (depth > 64) fail(first.n, 'Nesting limit exceeded')
+@@ -102,21 +145,19 @@ function block(lines: Line[]) {
+           const offset = indent + text.length - rest.length
+           lines[--i] = {indent: offset, text: rest, n}
+           out.push(parse(offset, depth + 1))
+-        } else if (rest) out.push(flowOrScalar(rest, n))
+-        else if (lines[i]?.indent > indent) out.push(parse(lines[i].indent, depth + 1))
+-        else fail(n, 'Empty list item')
++        } else {
++          if (!rest && !(lines[i]?.indent > indent)) fail(n, 'Empty list item')
++          out.push(readValue(rest, n, indent, depth, false))
++        }
+       } else {
+         const at = colon(text, n)
+         if (at < 0) {
+           if (first.text !== text || Object.keys(out).length) fail(n, 'Expected mapping')
+-          return flowOrScalar(text, n)
++          return readValue(text, n, indent, depth, false)
+         }
+         const key = scalar(text.slice(0, at).trim(), n)
+         if (typeof key !== 'string') fail(n, 'Expected string key')
+-        const rest = text.slice(at+1).trim()
+-        const next = lines[i]
+-        const child = next && (next.indent > indent || (next.indent === indent && dash(next.text)))
+-        put(out, key, rest ? flowOrScalar(rest, n) : child ? parse(next.indent, depth+1) : null, n)
++        put(out, key, readValue(text.slice(at+1).trim(), n, indent, depth, true), n)
+       }
+     }
+     return out
+@@ -125,13 +166,13 @@ function block(lines: Line[]) {
+   if (i !== lines.length) fail(lines[i].n, 'Unexpected indentation or missing document separator')
+   return doc
+ }
+-function flowOrScalar(s: string, n: number) { return s[0] === '[' || s[0] === '{' ? flow(s,n) : scalar(s,n) }
+ function documents(input: string) {
+   const docs: unknown[] = []
++  const budget = new YamlExpansionBudget()
+   let lines: Line[] = []
+-  const finish = () => { if (lines.length) docs.push(block(lines)); lines = [] }
++  const finish = () => { if (lines.length) docs.push(block(lines, budget)); lines = [] }
+   const raw = input.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
+-  let balance = 0, literal: number | undefined
++  let balance = 0, literal: number | undefined, lastFlowLine = 0
+   for (let j = 0; j < raw.length; j++) {
+     const n = j+1, indent = raw[j].search(/\S/)
+     if (indent < 0) continue
+@@ -149,14 +190,20 @@ function documents(input: string) {
+     }
+     if (!s) continue
+     if (!indent && (s === '---' || s === '...')) { if (balance) fail(n,'Unclosed collection'); finish(); continue }
+-    if (continuation) { lines[lines.length-1].text += ' '+s; continue }
+-    if (/:\s+[|>][+-]?\d?$/.test(s)) {
++    if (continuation) {
++      lines[lines.length-1].text += '\n'.repeat(n-lastFlowLine)+s
++      lastFlowLine = n
++      continue
++    }
++    const header = /[|>][+-]?\d?$/.exec(s)
++    if (header && /:\s+(?:&[^\s,\[\]{}]+\s+)?$/.test(s.slice(0, header.index))) {
+       literal = indent
+       let end = j+1
+       while (end < raw.length && (!raw[end].trim() || raw[end].search(/\S/) > indent)) end++
+-      s = s.slice(0, s.lastIndexOf(':')+1)+' '+JSON.stringify(raw.slice(j+1,end).map(x => x.trim()).join('\n'))
++      s = s.slice(0, header.index)+JSON.stringify(raw.slice(j+1,end).map(x => x.trim()).join('\n'))
+     }
+     lines.push({n,indent,text:s})
++    lastFlowLine = n
+   }
+   if (balance) fail(raw.length, 'Unclosed collection')
+   finish()
+diff --git a/src/vendor/yaml-references.ts b/src/vendor/yaml-references.ts
+new file mode 100644
+index 0000000..a69b2a4
+--- /dev/null
++++ b/src/vendor/yaml-references.ts
+@@ -0,0 +1,72 @@
++type Fail = (line: number, reason: string) => never
++export type ChargeYamlExpansion = (characters: number, depth: number) => void
++
++const documentsWithAliases = new WeakSet<object>()
++export const hasYamlAliases = (document: object) => documentsWithAliases.has(document)
++const referenceDelimiter = /[\s,[\]{}]/
++
++// Whitespace and flow punctuation cannot occur in a YAML anchor name.
++export function yamlReferenceEnd(source: string, start: number, line: number, fail: Fail) {
++  let end = start + 1
++  while (end < source.length && !referenceDelimiter.test(source[end])) end++
++  if (end === start + 1) fail(line, 'missing YAML anchor or alias name')
++  return end
++}
++
++export function yamlAnchor(source: string, line: number, fail: Fail) {
++  if (source[0] !== '&') return
++  const end = yamlReferenceEnd(source, 0, line, fail)
++  if (end < source.length && !/\s/.test(source[end])) fail(line, 'expected whitespace after YAML anchor')
++  const rest = source.slice(end).trimStart()
++  if (/^[&*]/.test(rest)) fail(line, 'invalid YAML anchor value')
++  return { name: source.slice(1, end), rest }
++}
++
++export class YamlExpansionBudget {
++  nodes = 0
++  characters = 0
++}
++
++export class YamlReferences<T> {
++  private definitions?: Map<string, { value: T } | undefined>
++  private expanded = false
++
++  constructor(
++    private fail: Fail,
++    private copy: (node: T, line: number, charge: ChargeYamlExpansion, depth: number) => T,
++    private budget = new YamlExpansionBudget(),
++  ) {}
++
++  anchor(name: string, line: number, read: () => T): T {
++    const definitions = this.definitions ??= new Map()
++    if (definitions.has(name)) this.fail(line, 'duplicate YAML anchor')
++    definitions.set(name, undefined)
++    const value = read()
++    definitions.set(name, { value })
++    return value
++  }
++
++  aliasToken(token: string, line: number): T {
++    const end = yamlReferenceEnd(token, 0, line, this.fail)
++    if (end !== token.length) this.fail(line, 'unexpected content after YAML alias')
++    return this.alias(token.slice(1), line)
++  }
++
++  alias(name: string, line: number): T {
++    const definition = this.definitions?.get(name)
++    if (!definition) this.fail(line, this.definitions?.has(name) ? 'cyclic YAML alias' : 'unknown YAML alias')
++    // Count work before allocating each copy. Limit scalar size as well as shape:
++    // a single long shell block may be referenced thousands of times.
++    this.expanded = true
++    const budget = this.budget
++    return this.copy(definition.value, line, (characters, depth) => {
++      budget.characters += characters
++      if (++budget.nodes > 50_000 || budget.characters > 2_097_152 || depth > 80)
++        this.fail(line, 'YAML alias expansion limit exceeded')
++    }, 0)
++  }
++
++  mark(document: object) {
++    if (this.expanded) documentsWithAliases.add(document)
++  }
++}

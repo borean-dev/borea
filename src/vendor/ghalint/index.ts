@@ -1,4 +1,4 @@
-import { parseWorkflow, stringify, get, entries, items, set, text, map, scalar, type Node } from './yaml.ts'
+import { parseWorkflow, stringify, get, entries, items, set, text, map, scalar, sourceLine, type Node } from './yaml.ts'
 import { checkout, download, rules, levels, type RuleId, type Severity } from './rules.ts'
 import { artifactConsumers, ArtifactChecks } from './artifacts.ts'
 export type { Severity }
@@ -101,13 +101,7 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
   function flag(rule: RuleId, node: Node, offset = 0, column = 0) {
     if (policy.waivers?.some(w => w.rule === rule)) return false
     const [severity,title,scenario,fix] = rules[rule]
-    let line = node.lines?.[offset] ?? node.line + offset
-    const folds = node.folds?.get(offset)
-    if (folds) for (const start of folds) {
-      if (start > column) break
-      line++
-    }
-    findings.push({ rule,severity,title,scenario,fix,line })
+    findings.push({ rule,severity,title,scenario,fix,line:sourceLine(node,offset,column) })
     return true
   }
   function inspectScope(n: Node) {

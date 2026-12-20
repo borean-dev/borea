@@ -1,11 +1,12 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { writeFileAtomically } from './baseline.ts'
-import { parseThreshold, scanContent, summarize, type Finding, type ScanResult, type Threshold } from './core/index.ts'
+import { explainRule, fingerprint, parseThreshold, scanContent, summarize, type Finding, type ScanResult, type Threshold } from './core/index.ts'
+import { parseProfile, profileNames } from './core/profiles.ts'
 
 const hookTargets = ['claude', 'cursor', 'agents', 'git'] as const
 type HookTarget = typeof hookTargets[number]
-interface HookInstallOptions { directory?: string; targets?: string; threshold?: Threshold }
+interface HookInstallOptions { directory?: string; targets?: string; threshold?: Threshold; profile?: string }
 interface TextFile { text: string; mode: number; bytes: number }
 
 const maxFileBytes = 4 * 1024 * 1024
@@ -15,15 +16,9 @@ const markdownStart = '<!-- borea-guardrails:start -->'
 const markdownEnd = '<!-- borea-guardrails:end -->'
 const gitStart = '# borea-guardrails:start'
 const gitEnd = '# borea-guardrails:end'
-const policy = [
-  '## Borea security checks',
-  '',
-  'Before finalizing changes to Terraform, Kubernetes, SQL, MCP, Nginx, GitHub Actions or authentication configuration, run `borea scan <changed paths> --format agent` or use the tools served by `borea mcp`.',
-  'Review active findings and fix them before applying infrastructure changes or pushing commits. Do not include secrets in reports.',
-].join('\n')
 const cursorFrontmatter = '---\ndescription: Review security-sensitive configuration with Borea\nalwaysApply: true\n---\n'
 const matcher = 'Write|Edit|MultiEdit|Bash'
-const managedCommand = /^borea hook check --fail-on (?:critical|high|medium|low|info|none)$/
+const managedCommand = new RegExp(`^borea hook check --fail-on (?:critical|high|medium|low|info|none)(?: --profile (?:${profileNames.join('|')}))?$`)
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -93,16 +88,23 @@ function markerRange(text: string, start: string, end: string): [number, number]
   if (first !== undefined && last !== undefined) return [first, last]
 }
 
-function markdownPolicy(text: string): string {
+function markdownPolicy(text: string, profileFlag: string): string {
   const range = markerRange(text, markdownStart, markdownEnd)
   const lineEnding = text.includes('\r\n') ? '\r\n' : '\n'
-  const block = `${markdownStart}\n${policy}\n${markdownEnd}`.replaceAll('\n', lineEnding)
+  const block = [
+    markdownStart,
+    '## Borea security checks',
+    '',
+    `Before finalizing changes to Terraform, Kubernetes, SQL, MCP, Nginx, GitHub Actions or authentication configuration, run \`borea scan <changed paths> --format agent${profileFlag}\` or use the tools served by \`borea mcp\`.`,
+    'Review active findings and fix them before applying infrastructure changes or pushing commits. Do not include secrets in reports.',
+    markdownEnd,
+  ].join(lineEnding)
   if (range) return text.slice(0, range[0]) + block + text.slice(range[1])
   const gap = !text || text.endsWith(lineEnding + lineEnding) ? '' : text.endsWith(lineEnding) ? lineEnding : lineEnding + lineEnding
   return text + gap + block + lineEnding
 }
 
-function claudeSettings(text: string, threshold: Threshold): string {
+function claudeSettings(text: string, command: string): string {
   let settings: unknown
   try { settings = text ? JSON.parse(text.replace(/^\uFEFF/, '')) : {} } catch { throw Error('Cannot merge Claude settings; expected a JSON object.') }
   if (!record(settings)) throw Error('Cannot merge Claude settings; expected a JSON object.')
@@ -110,22 +112,32 @@ function claudeSettings(text: string, threshold: Threshold): string {
   if (!record(hooks)) throw Error('Cannot merge Claude settings; expected a hooks object.')
   const preToolUse = hooks.PreToolUse === undefined ? [] : hooks.PreToolUse
   if (!Array.isArray(preToolUse)) throw Error('Cannot merge Claude settings; expected a PreToolUse array.')
-  const command = `borea hook check --fail-on ${threshold}`
   let matching: unknown[] | undefined
+  let found = false, changed = false
   for (const entry of preToolUse) {
     if (!record(entry) || entry.matcher !== matcher || !Array.isArray(entry.hooks)) continue
     matching ??= entry.hooks
-    const managed = entry.hooks.find(hook => record(hook) && hook.type === 'command' &&
-      typeof hook.command === 'string' && managedCommand.test(hook.command))
-    if (record(managed)) {
-      if (managed.command === command) return text
-      managed.command = command
-      return `${JSON.stringify(settings, null, 2)}\n`
+    for (let i = 0; i < entry.hooks.length; i++) {
+      const hook: unknown = entry.hooks[i]
+      if (!record(hook) || hook.type !== 'command' || typeof hook.command !== 'string' || !managedCommand.test(hook.command)) continue
+      if (found) {
+        entry.hooks.splice(i--, 1)
+        changed = true
+      } else {
+        found = true
+        if (hook.command !== command) {
+          hook.command = command
+          changed = true
+        }
+      }
     }
   }
-  const hook = { type: 'command', command }
-  if (matching) matching.push(hook)
-  else preToolUse.push({ matcher, hooks: [hook] })
+  if (found && !changed) return text
+  if (!found) {
+    const hook = { type: 'command', command }
+    if (matching) matching.push(hook)
+    else preToolUse.push({ matcher, hooks: [hook] })
+  }
   hooks.PreToolUse = preToolUse
   settings.hooks = hooks
   return `${JSON.stringify(settings, null, 2)}\n`
@@ -160,7 +172,7 @@ function gitHooksDirectory(dotGit: string): string {
   return join(commonDir, 'hooks')
 }
 
-function gitHook(text: string, threshold: Threshold): string {
+function gitHook(text: string, threshold: Threshold, profileFlag: string): string {
   const range = markerRange(text, gitStart, gitEnd)
   if (range) {
     const end = range[1] + (text.startsWith('\r\n', range[1]) ? 2 : text.startsWith('\n', range[1]) ? 1 : 0)
@@ -177,13 +189,16 @@ function gitHook(text: string, threshold: Threshold): string {
     text = newline === -1 ? '' : text.slice(newline + 1)
   }
   // The existing hook can exit anywhere. Run the guard first and leave its old exit behavior intact.
-  return `${shebang}${gitStart}\nborea scan --changed-only --fail-on ${threshold} || exit "$?"\n${gitEnd}\n${text}`
+  return `${shebang}${gitStart}\nborea scan --changed-only --fail-on ${threshold}${profileFlag} || exit "$?"\n${gitEnd}\n${text}`
 }
 
-export function installHooks({ directory, targets, threshold = 'high' }: HookInstallOptions = {}): string[] {
+export function installHooks({ directory, targets, threshold, profile }: HookInstallOptions = {}): string[] {
   const root = realpathSync(resolve(directory ?? '.'))
   if (!lstatSync(root).isDirectory()) throw Error('Hook installation requires a directory.')
-  parseThreshold(threshold)
+  const selectedProfile = profile === undefined ? undefined : parseProfile(profile)
+  const failOn = parseThreshold(threshold ?? selectedProfile?.threshold ?? 'high')
+  const profileFlag = profile === undefined ? '' : ` --profile ${profile}`
+  const policy = (text: string) => markdownPolicy(text, profileFlag)
   const selected = new Set<HookTarget>()
   for (const target of (targets ?? 'claude,cursor,agents').split(',')) {
     const name = target.trim() as HookTarget
@@ -195,23 +210,23 @@ export function installHooks({ directory, targets, threshold = 'high' }: HookIns
   const installed: string[] = []
   for (const target of selected) {
     if (target === 'claude') {
-      updateFile(join(root, '.claude', 'settings.json'), text => claudeSettings(text, threshold))
+      updateFile(join(root, '.claude', 'settings.json'), text => claudeSettings(text, `borea hook check --fail-on ${failOn}${profileFlag}`))
       installed.push('.claude/settings.json')
     } else if (target === 'cursor') {
       updateFile(join(root, '.cursor', 'rules', 'borea.mdc'), text => {
         if (/^\uFEFF?---[ \t]*(?:\r?\n|$)/.test(text)) {
           if (!/^\uFEFF?---[ \t]*\r?\n[\s\S]*?^---[ \t]*\r?$/m.test(text)) throw Error('Cannot merge Cursor instructions; the frontmatter is not closed.')
         } else text = cursorFrontmatter + text
-        return markdownPolicy(text)
+        return policy(text)
       })
       installed.push('.cursor/rules/borea.mdc')
     } else if (target === 'agents') {
-      updateFile(join(root, 'AGENTS.md'), markdownPolicy)
+      updateFile(join(root, 'AGENTS.md'), policy)
       installed.push('AGENTS.md')
-      if (updateFile(join(root, 'CLAUDE.md'), markdownPolicy, { existingOnly: true })) installed.push('CLAUDE.md')
+      if (updateFile(join(root, 'CLAUDE.md'), policy, { existingOnly: true })) installed.push('CLAUDE.md')
     } else {
       const path = join(gitHooksDirectory(dotGit), 'pre-commit')
-      updateFile(path, text => gitHook(text, threshold), { mode: 0o755 })
+      updateFile(path, text => gitHook(text, failOn, profileFlag), { mode: 0o755 })
       installed.push(relative(root, path).split(sep).join('/'))
     }
   }
@@ -309,30 +324,66 @@ function relativeWithin(root: string, path: string): string | undefined {
   if (local !== '..' && !local.startsWith(`..${sep}`) && !isAbsolute(local)) return local
 }
 
-function launchSpecs(words: ShellWord[]): string[] {
-  const packages: string[] = []
-  let positional: string | undefined, flags = true
-  for (let i = 0; i < words.length; i++) {
-    const { text, literal } = words[i]
+type PackageTool = 'npm' | 'npx' | 'pip' | 'uvx'
+const npmValueOption = /^(?:-C|--(?:cache|prefix|registry|userconfig|workspace|tag|location|loglevel)|-w)$/
+const packageValueOptions: Record<PackageTool, RegExp> = {
+  npm: npmValueOption,
+  npx: new RegExp(`${npmValueOption.source}|^(?:--call|-c)$`),
+  pip: /^(?:-[cfribt]|--(?:abi|cache-dir|constraint|find-links|index-url|extra-index-url|platform|prefix|proxy|python-version|report|requirement|root|target|trusted-host|use-deprecated))$/,
+  uvx: /^(?:-p|--(?:cache-dir|default-index|find-links|index|index-url|extra-index-url|override|python|refresh-package|resolution|with-requirements))$/,
+}
+const localPackage = /^(?:\.{1,2}(?:[\\/]|$)|[\\/]|file:)/i
+const npmPin = /^((?:@[\w.-]+\/)?[\w.-]+)@(?:npm:((?:@[\w.-]+\/)?[\w.-]+)@)?v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i
+const pythonPin = /^([\da-z][\w.-]*)(?:\[[\w.,\s-]+\])?\s*(===?|@)\s*v?(?:\d+!)?\d+(?:\.\d+)*(?:[-_.]?(?:alpha|beta|preview|pre|rc|a|b|c)[-_.]?\d*)?(?:-\d+|[-_.]?(?:post|rev|r)[-_.]?\d*)?(?:[-_.]?dev[-_.]?\d*)?(?:\+[a-z\d]+(?:[-_.][a-z\d]+)*)?(?:\s*;\s*.+)?$/i
+const spoofedSuffix = /[-_.](?=[a-z\d]*\d)(?:[o0]ff[i1]c[i1]a[l1]|ver[i1]f[i1]ed|secur[e3])$/i
+const mcpPackage = /(?:^|[\/@._-])(?:mcp|fastmcp)(?=[\/@=._-]|$)|^@modelcontextprotocol\//i
+const legacyRunnerPin = /(?:@|==)v?\d+(?:\.\d+){1,3}(?:-[\w.-]+)?(?:\+[\w.-]+)?$/
+
+function* packageArguments(tool: PackageTool, words: ShellWord[], start: number): Generator<ShellWord> {
+  const runner = tool === 'npx' || tool === 'uvx'
+  let flags = true, explicitSource = false
+  for (let i = start; i < words.length; i++) {
+    const word = words[i]
+    const { text, literal } = word
     if (flags && text === '--') { flags = false; continue }
-    if (flags && /^(?:--from|--package|-p)(?:=|$)/.test(text)) {
+    if (flags && text.startsWith('-')) {
       const equals = text.indexOf('=')
-      const value = equals === -1 ? words[++i] : { text: text.slice(equals + 1), literal }
-      if (value?.literal && value.text && !/\s/.test(value.text)) packages.push(value.text)
+      const flag = equals < 0 ? text : text.slice(0, equals)
+      const source = tool === 'npx' && (flag === '--package' || flag === '-p') || tool === 'uvx' && flag === '--from'
+      if (source || tool === 'uvx' && (flag === '--with' || flag === '--with-editable') ||
+          tool === 'pip' && (flag === '-e' || flag === '--editable')) {
+        explicitSource ||= source
+        const value = equals < 0 ? words[++i] : { text: text.slice(equals + 1), literal }
+        if (value) yield value
+      } else if (equals < 0 && packageValueOptions[tool].test(flag)) i++
       continue
     }
-    if (flags && text.startsWith('-')) continue
-    if (literal && !/\s/.test(text)) positional = text
-    // Arguments after a positional package are passed to it, not the runner.
-    break
+    if (!explicitSource) yield word
+    // After the first runner positional, the remaining arguments go to the package.
+    if (runner) break
   }
-  if (packages.length) return packages
-  return positional ? [positional] : []
 }
 
-function inspectBash(command: string, cwd: string, root: string, read: (path: string, limit?: number) => TextFile | undefined, scan: (file: string, content: string, mcpOnly?: boolean) => void) {
+function suspiciousName(name: string): boolean {
+  return name.includes('--') || spoofedSuffix.test(name)
+}
+
+function unsafePackageSpec(tool: PackageTool, { text, literal }: ShellWord): boolean {
+  if (!literal) return true
+  if (localPackage.test(text)) return false
+  if (tool === 'npm' || tool === 'npx') {
+    const pin = npmPin.exec(text)
+    return !pin || suspiciousName(pin[1]) || (pin[2] !== undefined && suspiciousName(pin[2]))
+  }
+  const pin = pythonPin.exec(text)
+  return !pin || (tool === 'pip' && pin[2] === '@') || suspiciousName(pin[1])
+}
+
+function inspectBash(command: string, cwd: string, root: string, packagePolicy: boolean,
+  read: (path: string, limit?: number) => TextFile | undefined, scan: (file: string, content: string, mcpOnly?: boolean) => void) {
   const seen = new Set<string>()
-  const launchers = new Map<string, { command: string; args: string[] }>()
+  let launchers: Map<string, { command: string; args: [string] }> | undefined
+  let unsafePackage = false
   let budget = maxCommandBytes
   for (const { words, inputs } of literalCommands(command)) {
     let i = 0
@@ -346,10 +397,25 @@ function inspectBash(command: string, cwd: string, root: string, read: (path: st
     if (!executable?.literal) continue
     const tool = basename(executable.text)
     const packageRunner = tool === 'npx' || tool === 'uvx'
-    if (packageRunner) for (const name of launchSpecs(words.slice(i))) {
-      if (/^(?:\.{1,2}(?:[\\/]|$)|[\\/])/.test(name) ||
-          !/(?:^|[\/@._-])(?:mcp|fastmcp)(?=[\/@=._-]|$)|^@modelcontextprotocol\//i.test(name)) continue
-      launchers.set(`${tool}\0${name}`, { command: tool, args: [name] })
+    if (packageRunner || packagePolicy && (tool === 'npm' || tool === 'pip')) {
+      let start = i
+      if (!packageRunner) {
+        while (words[start]?.text.startsWith('-')) {
+          const flag = words[start++].text
+          if (packageValueOptions[tool].test(flag)) start++
+        }
+      }
+      const verb = words[start]
+      if (packageRunner || verb?.literal && (verb.text === 'install' || tool === 'npm' && (verb.text === 'i' || verb.text === 'add'))) {
+        for (const spec of packageArguments(tool, words, start + (packageRunner ? 0 : 1))) {
+          if (packageRunner && spec.literal && !/\s/.test(spec.text) && !localPackage.test(spec.text) &&
+              mcpPackage.test(spec.text) && !legacyRunnerPin.test(spec.text)) {
+            launchers ??= new Map()
+            const key = `${tool}\0${spec.text}`
+            if (!launchers.has(key)) launchers.set(key, { command: tool, args: [spec.text] })
+          } else if (!unsafePackage && packagePolicy && unsafePackageSpec(tool, spec)) unsafePackage = true
+        }
+      }
     }
 
     const terraform = tool === 'terraform' || tool === 'tofu'
@@ -393,9 +459,20 @@ function inspectBash(command: string, cwd: string, root: string, read: (path: st
       scan(local, file.text)
     }
   }
-  if (launchers.size) {
-    const mcpServers = Object.fromEntries([...launchers.values()].map((server, index) => [`launcher${index + 1}`, server]))
+  if (launchers) {
+    const mcpServers = Object.fromEntries(Array.from(launchers.values(), (launcher, i) => [`launcher${i + 1}`, launcher]))
     scan('mcp-hook.json', JSON.stringify({ mcpServers }, null, 2), true)
+  }
+  if (!unsafePackage) return
+  // Share the catalog repair without including command text or package specs.
+  const rule = explainRule('MG006', 'MCPGuard')!
+  const file = 'Bash'
+  const line = 1
+  return {
+    ruleId: rule.id, engine: rule.engine, tool: rule.engine, file, line,
+    title: rule.title, severity: rule.severity, message: rule.summary, fix: rule.fix,
+    url: rule.url, category: rule.category, compliance: rule.compliance, ...(rule.cwe && { cwe: rule.cwe }),
+    fingerprint: fingerprint(rule.engine, rule.id, file, ''),
   }
 }
 
@@ -417,7 +494,8 @@ function previewEdits(source: string, edits: unknown[]): string | undefined {
 }
 
 /** Return all findings; the caller applies the threshold when deciding whether to block. */
-export function checkHook(payload: string, _threshold: Threshold = 'high', root = process.cwd()): ScanResult {
+export function checkHook(payload: string, _threshold: Threshold = 'high', root = process.cwd(), profile?: string): ScanResult {
+  const options = profile === undefined ? undefined : { only: parseProfile(profile).only }
   let event: unknown
   try { event = JSON.parse(payload) } catch { return summarize([]) }
   if (!record(event) || !record(event.tool_input)) return summarize([])
@@ -433,7 +511,7 @@ export function checkHook(payload: string, _threshold: Threshold = 'high', root 
   const cwd = typeof event.cwd === 'string' && event.cwd ? canonical(resolve(pathRoot, event.cwd)) : directory
   const findings: Finding[] = []
   function scan(file: string, content: string, mcpOnly = false) {
-    for (const finding of scanContent(file, content, mcpOnly ? { only: ['MCPGuard'] } : undefined).findings) findings.push(finding)
+    for (const finding of scanContent(file, content, mcpOnly ? { only: ['MCPGuard'] } : options).findings) findings.push(finding)
   }
   function read(path: string, limit?: number): TextFile | undefined {
     const local = relativeWithin(directory, path)
@@ -442,7 +520,10 @@ export function checkHook(payload: string, _threshold: Threshold = 'high', root 
   }
 
   if (tool === 'Bash') {
-    if (typeof input.command === 'string') inspectBash(input.command, cwd, directory, read, scan)
+    if (typeof input.command === 'string') {
+      const finding = inspectBash(input.command, cwd, directory, profile === undefined || profile === 'agent', read, scan)
+      if (finding) findings.push(finding)
+    }
   } else if (typeof input.file_path === 'string' && input.file_path && !/[\0\r\n]/.test(input.file_path)) {
     const path = canonical(resolve(cwd, input.file_path))
     const file = relativeWithin(directory, path) || path

@@ -16,6 +16,7 @@ import * as kube from '../../vendor/kubegate/index.ts'
 import { asString, mapEntry, mapGet, pathGet, scalar, seqItems, type YMap } from '../../vendor/kubegate/yaml.ts'
 import * as rbac from '../../vendor/rbaclint/index.ts'
 import { lineOf as rbacLineOf } from '../../vendor/rbaclint/yaml.ts'
+import { hasYamlAliases } from '../../vendor/yaml-references.ts'
 import { RULES, ruleDocsPath } from '../../vendor/netpolsim/rule-defs.ts'
 import { loadCluster } from '../../vendor/netpolsim/cluster.ts'
 import { auditCluster } from '../../vendor/netpolsim/rules.ts'
@@ -56,6 +57,8 @@ function scanWorkflow({ content, file }: AdapterContext): RawFinding[] {
 
 function fixWorkflow({ content, file }: AdapterContext, active: readonly Finding[]) {
   const original = gha.parseWorkflow(content)
+  // Rewriting an anchor's source can also affect unrelated aliases.
+  if (hasYamlAliases(original)) return
   const hardened = gha.parseWorkflow(gha.audit(content, file).hardened)
   const isActive = activeAt(active)
   const lines = editLines(content)
@@ -324,7 +327,9 @@ function podSpec(doc: YMap) {
 
 function fixKube({ content, kind, file }: AdapterContext, active: readonly Finding[]) {
   if (kind === 'dockerfile' || !active.some(f => f.ruleId === 'KG001' || f.ruleId === 'KG003')) return
-  const docs = [...manifestObjects(content, file)]
+  const parsed = kube.parseYamlDocuments(content, file)
+  if (parsed.some(hasYamlAliases)) return
+  const docs = [...manifestObjects(parsed)]
   const policies = new Map<string, string | undefined>()
   for (const doc of docs) {
     if (asString(mapGet(doc, 'kind')) !== 'Namespace' || asString(mapGet(doc, 'apiVersion')) !== 'v1') continue
@@ -359,7 +364,7 @@ function fixKube({ content, kind, file }: AdapterContext, active: readonly Findi
   return lines.result()
 }
 
-function* manifestObjects(content: string, file: string): Generator<YMap> {
+function* manifestObjects(docs: readonly kube.YNode[]): Generator<YMap> {
   function* expand(doc: kube.YNode): Generator<YMap> {
     if (doc.kind !== 'map') return
     const kind = asString(mapGet(doc, 'kind')) ?? ''
@@ -367,7 +372,7 @@ function* manifestObjects(content: string, file: string): Generator<YMap> {
       for (const item of seqItems(mapGet(doc, 'items'))) yield* expand(item)
     } else yield doc
   }
-  for (const doc of kube.parseYamlDocuments(content, file)) yield* expand(doc)
+  for (const doc of docs) yield* expand(doc)
 }
 
 function fixRBAC({ content, file }: AdapterContext, active: readonly Finding[]) {
@@ -376,7 +381,9 @@ function fixRBAC({ content, file }: AdapterContext, active: readonly Finding[]) 
   const setting = /^automountServiceAccountToken: false$/m.exec(patch)?.[0]
   if (!setting) return
   const isActive = activeAt(active)
-  const docs = [...manifestObjects(content, file)]
+  const parsed = kube.parseYamlDocuments(content, file)
+  if (parsed.some(hasYamlAliases)) return
+  const docs = [...manifestObjects(parsed)]
   const usesToken = new Map<string, boolean>()
   for (const doc of docs) {
     const spec = podSpec(doc)
@@ -403,7 +410,7 @@ function fixRBAC({ content, file }: AdapterContext, active: readonly Finding[]) 
 type NetworkPolicyLocation = { line: number; specLine: number; firstFieldLine?: number }
 function networkPolicyLocations(content: string, file: string) {
   const locations = new Map<string, NetworkPolicyLocation | undefined>()
-  for (const doc of manifestObjects(content, file)) {
+  for (const doc of manifestObjects(kube.parseYamlDocuments(content, file))) {
     if (asString(mapGet(doc, 'kind')) !== 'NetworkPolicy') continue
     const metadata = mapGet(doc, 'metadata'), spec = mapEntry(doc, 'spec')
     const name = asString(mapGet(metadata, 'name'))

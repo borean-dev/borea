@@ -60,7 +60,8 @@ for (const slug of ENGINE_SLUGS) {
   }
 }
 
-execFileSync('git', ['apply', join(import.meta.dir, 'vendor-patches/mcpguard-scan.patch')], {
+const patches = ['mcpguard-scan.patch', 'yaml-references.patch', 'llmgate-mcp-inventory.patch']
+execFileSync('git', ['apply', ...patches.map(name => join(import.meta.dir, 'vendor-patches', name))], {
   cwd: resolve(import.meta.dir, '..'),
   stdio: 'inherit',
 })

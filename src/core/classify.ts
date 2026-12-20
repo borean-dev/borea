@@ -3,6 +3,16 @@ import type { EngineName } from './engines.ts'
 export interface Route { engine: EngineName; kind: string }
 export const portablePath = (file: string): string => file.replaceAll('\\', '/').replace(/^(?:\.\/)+/, '')
 
+// Keep routing cheap: the adapters validate the actual YAML and SQL.
+const yamlKey = String.raw`(?:^[ \t]*|[{},][ \t]*)["']?`
+const yamlKind = new RegExp(`${yamlKey}kind["']?[ \\t]*:[ \\t]*["']?([\\w-]+)(?=[\\s"'#,}]|$)`, 'gm')
+const yamlApi = new RegExp(`${yamlKey}apiVersion["']?[ \\t]*:`, 'm')
+const yamlJobs = new RegExp(`${yamlKey}jobs["']?[ \\t]*:`, 'm')
+const yamlOn = new RegExp(`${yamlKey}on["']?[ \\t]*:`, 'm')
+const ddlSql = /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+|TRUNCATE\b|VACUUM\b|CLUSTER\b|LOCK\s+TABLE)/i
+const pgSql = /\b(?:(?:CREATE|ALTER)\s+ROLE|GRANT\s+|ROW\s+LEVEL\s+SECURITY|SECURITY\s+DEFINER|ALTER\s+SYSTEM)/i
+const sqlComment = /\/\*[\s\S]*?\*\/|--[^\r\n]*/g
+
 /** These checks route files only. Policy and parsing remain the engines' responsibility. */
 export function classifyFile(file: string, content: string, { direct = false } = {}): Route[] {
   const path = portablePath(file).toLowerCase()
@@ -15,10 +25,11 @@ export function classifyFile(file: string, content: string, { direct = false } =
   const conf = name.endsWith('.conf')
   const headers = name === '_headers' || name.endsWith('.headers')
   const workflows = /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(path)
-  const workflow = workflows || (yaml && /^[ \t]*["']?on["']?[ \t]*:/m.test(content) && /^[ \t]*jobs[ \t]*:/m.test(content))
-  const kubernetes = yaml && /^[ \t]*apiVersion[ \t]*:/m.test(content)
-  const workload = kubernetes && /^[ \t]*kind:[ \t]*["']?(?:Pod|Deployment|StatefulSet|DaemonSet|Job|CronJob|ReplicaSet)(?=[ \t\r\n#"']|$)/m.test(content)
-  const cronjob = kubernetes && /^[ \t]*kind:[ \t]*["']?CronJob(?=[ \t\r\n#"']|$)/m.test(content)
+  const workflow = workflows || yaml && yamlOn.test(content) && yamlJobs.test(content)
+  const kubernetes = yaml && yamlApi.test(content)
+  const kinds = kubernetes ? Array.from(content.matchAll(yamlKind), match => match[1]) : []
+  const workload = kinds.some(kind => /^(?:Pod|Deployment|StatefulSet|DaemonSet|Job|CronJob|ReplicaSet)$/.test(kind))
+  const cronjob = kinds.includes('CronJob')
   const nginx = /^nginx.*\.conf$|\.nginx$/.test(name) || (conf && /\bserver\s*\{/.test(content) && /\b(?:listen|location|proxy_pass)\s+/.test(content))
   const toolsJson = json && /"tools"\s*:/.test(content) && /"inputSchema"\s*:/.test(content)
   const mcpConfig = json && /"mcpServers"\s*:/.test(content)
@@ -37,17 +48,22 @@ export function classifyFile(file: string, content: string, { direct = false } =
   if (json && /"resource_changes"\s*:/.test(content) && /"(?:terraform_version|format_version)"\s*:/.test(content)) add('PlanBrake', 'plan')
   if (/^dockerfile|\.dockerfile$/.test(name)) add('KubeGate', 'dockerfile')
   else if (workload) add('KubeGate', 'kube')
-  if (kubernetes && /^[ \t]*kind:[ \t]*["']?(?:(?:Cluster)?Role(?:Binding)?|ServiceAccount)(?=[ \t\r\n#"']|$)/m.test(content)) add('RBACLint', 'rbac')
-  if (kubernetes && /^[ \t]*kind:[ \t]*["']?NetworkPolicy(?=[ \t\r\n#"']|$)/m.test(content)) add('NetPolSim', 'netpol')
-  if (sql && /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+|TRUNCATE\b|VACUUM\b|CLUSTER\b|LOCK\s+TABLE)/i.test(content)) add('DDLWatch', 'ddl')
+  if (kinds.some(kind => /^(?:(?:Cluster)?Role(?:Binding)?|ServiceAccount)$/.test(kind))) add('RBACLint', 'rbac')
+  if (kinds.includes('NetworkPolicy')) add('NetPolSim', 'netpol')
+  const sqlWithoutComments = sql && (content.includes('/*') || content.includes('--')) ? content.replace(sqlComment, ' ') : content
+  if (sql && (ddlSql.test(content) || ddlSql.test(sqlWithoutComments))) add('DDLWatch', 'ddl')
   if (/^pg_hba.*\.conf$/.test(name)) add('PGSec', 'pg-hba')
   else if (/^postgresql.*\.conf$/.test(name)) add('PGSec', 'pg-config')
-  else if (sql && /\b(?:(?:CREATE|ALTER)\s+ROLE|GRANT\s+|ROW\s+LEVEL\s+SECURITY|SECURITY\s+DEFINER|ALTER\s+SYSTEM)/i.test(content)) add('PGSec', 'pg-sql')
-  if (mcpConfig || toolsJson || /^mcp.*\.json$|^claude_desktop_config(?:\.[^.]+)?\.json$/.test(name)) add('MCPGuard', 'mcp')
+  else if (sql && (pgSql.test(content) || pgSql.test(sqlWithoutComments))) add('PGSec', 'pg-sql')
+  const mcpFilename = /^(?:\.?mcp.*|claude_desktop_config(?:\.[^.]+)?)\.json$/.test(name)
+  if (mcpConfig || toolsJson || mcpFilename) add('MCPGuard', 'mcp')
   const linkedIndex = /\.(?:txt|md)$/.test(name) && /^#[ \t]+\S/m.test(content) &&
     /^>[ \t]+\S/m.test(content) && /^[-*][ \t]+\[[^\]\r\n]+\]\(https?:\/\/[^)\r\n]+\)/m.test(content)
-  if ((!linkedIndex && /(?:prompt|agent|llm)/.test(name) && /\.(?:json|ya?ml|txt|md)$/.test(name)) ||
-      ((json || yaml) && (mcpConfig || toolsJson || /(?:^|[\s{,])["']?(?:system_prompt|systemPrompt|mcpServers)["']?\s*:/m.test(content) ||
+  const agentDoc = /^(?:readme\.md|agents\.md|claude\.md|\.cursorrules)$/.test(name) ||
+    /(?:^|\/)(?:\.cursor\/rules\/[^/]+\.mdc|\.github\/copilot-instructions\.md)$/.test(path)
+  if (agentDoc) add('LLMGate', 'agent-doc')
+  else if (name.endsWith('.prompt') || (!linkedIndex && /(?:prompt|agent|llm)/.test(name) && /\.(?:json|ya?ml|txt|md)$/.test(name)) ||
+      ((json || yaml) && (mcpConfig || mcpFilename || toolsJson || /(?:^|[\s{,])["']?(?:system_prompt|systemPrompt|mcpServers)["']?\s*:/m.test(content) ||
         (/^[ \t]*tools\s*:/m.test(content) && /^[ \t]*inputSchema\s*:/m.test(content))))) add('LLMGate', 'llm')
   if (nginx) add('NginxSec', 'nginx')
   const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|testdata|specs?)(?:\/|$)|(?:[._-](?:test|spec)\.|^test_)|_test\.go$/.test(path)
@@ -71,7 +87,7 @@ export function classifyFile(file: string, content: string, { direct = false } =
   else if (/^crontab|\.cron$/.test(name) || (/cron/.test(name) && !code && /^[ \t]*(?:@\w+|[\d*/,-]+[ \t]+[\d*/,-]+[ \t]+\S+[ \t]+\S+[ \t]+\S+)[ \t]+\S/m.test(content))) add('CronLint', 'cron')
   if (/^\.env(?:\.|$)/.test(name) || (name.startsWith('.env') && /^[ \t]*(?:export[ \t]+)?[A-Za-z_]\w*[ \t]*=/m.test(content))) add('EnvGuard', 'dotenv')
   else if (/^(?:docker-)?compose.*\.ya?ml$/.test(name)) add('EnvGuard', 'compose')
-  else if (kubernetes && (/^[ \t]*env[ \t]*:/m.test(content) || /^[ \t]*kind:[ \t]*["']?ConfigMap(?=[ \t\r\n#"']|$)/m.test(content))) add('EnvGuard', 'kube-env')
+  else if (kubernetes && (/^[ \t]*env[ \t]*:/m.test(content) || kinds.includes('ConfigMap'))) add('EnvGuard', 'kube-env')
   if (/\.zone$|dns.*\.txt$/.test(name) || (name.endsWith('.txt') && /v=(?:spf1|DMARC1|DKIM1)\b/i.test(content))) add('DMARCLint', 'dns')
   if ((json && /"openapi"\s*:\s*"3\.[01](?:\.|["-])/.test(content)) || (yaml && /^openapi\s*:\s*["']?3\.[01](?:\.|\s|$)/m.test(content))) add('SpecDiff', 'openapi')
   if (name.endsWith('.proto')) add('ProtoDiff', 'proto')

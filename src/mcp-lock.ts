@@ -180,30 +180,71 @@ async function manifestLock(project: Project, file: string): Promise<ManifestLoc
   }
 }
 
-function readLock(project: Project, path: string): LockFile {
+function invalidLock() {
+  return new LockError('Invalid MCP lock; expected a version 1 SHA-256 lock file.')
+}
+
+function readLockValue(project: Project, path: string): unknown {
   let text: string
   try {
     if (project.confined && !projectStat(project.root, relative(project.root, path).split(sep).join('/'))?.isFile()) throw new Error()
     text = readBounded(path, project)
   } catch { throw new LockError('Cannot read MCP lock; expected a regular UTF-8 file within the size limit.') }
+  try { return source(text).value } catch { throw invalidLock() }
+}
+
+function validateToolLock(value: unknown): asserts value is Lock {
+  validateLock(value)
+  for (const [server, tools] of Object.entries(value.servers)) {
+    if (!server || server.length > 256 || Object.keys(tools).some(tool => !tool.trim() || tool.length > 256)) throw new Error()
+  }
+}
+
+function lockEnvelope(project: Project, path: string, value: unknown): LockFile {
   try {
-    const { value } = source(text)
     if (!object(value) || Object.keys(value).length !== 4 || value.version !== 1 || value.algorithm !== 'sha256' ||
       typeof value.generatedAt !== 'string' || new Date(value.generatedAt).toISOString() !== value.generatedAt || !object(value.files)) throw new Error()
     for (const [file, lock] of Object.entries(value.files)) {
       if (!file || scopePath(project, file) !== file || join(project.root, file) === path || !object(lock) ||
         Object.keys(lock).length !== 4 || !object(lock.serverConfigs)) throw new Error()
       const configs = lock.serverConfigs
-      validateLock(lock)
-      for (const [server, tools] of Object.entries(lock.servers)) {
-        if (!server || server.length > 256 || Object.keys(tools).some(tool => !tool.trim() || tool.length > 256)) throw new Error()
-      }
+      validateToolLock(lock)
       for (const [server, hash] of Object.entries(configs)) {
         if (!Object.hasOwn(lock.servers, server) || typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) throw new Error()
       }
     }
     return value as LockFile
-  } catch { throw new LockError('Invalid MCP lock; expected a version 1 SHA-256 lock file.') }
+  } catch { throw invalidLock() }
+}
+
+function readLock(project: Project, path: string): LockFile {
+  return lockEnvelope(project, path, readLockValue(project, path))
+}
+
+export function readMcpToolLock(lock: string, root = '.'): (server: string) => ReadonlyMap<string, string> {
+  const project = openProject(root)
+  const path = resolve(project.root, lock)
+  const value = readLockValue(project, path)
+  let manifests: readonly Lock[]
+  if (object(value) && Object.hasOwn(value, 'servers')) {
+    try {
+      if (Object.keys(value).length !== 3) throw new Error()
+      validateToolLock(value)
+    } catch { throw invalidLock() }
+    manifests = [value]
+  } else manifests = Object.values(lockEnvelope(project, path, value).files)
+
+  return server => {
+    const pins = new Map<string, string>()
+    for (const { servers } of manifests) {
+      if (!Object.hasOwn(servers, server)) continue
+      for (const [tool, hash] of Object.entries(servers[server])) {
+        if (pins.has(tool) && pins.get(tool) !== hash) throw new LockError('MCP lock contains conflicting pins for the live server.')
+        pins.set(tool, hash)
+      }
+    }
+    return pins
+  }
 }
 
 function scopedBaseline(files: Record<string, ManifestLock>, scopes: readonly string[]): Record<string, ManifestLock> {

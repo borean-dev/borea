@@ -93,10 +93,61 @@ test('hook check inspects Bash literals without execution or reading outside the
     blocked(check(root, 'Bash', { command }), 'MG006')
   }
   for (const command of ['npx --yes @example/mcp-reader@1.2.3', 'npx --package=@example/mcp-reader@1.2.3 mcp-reader',
-    'uvx --from mcp-reader==1.2.3 mcp-reader', 'npx prettier --version']) {
+    'uvx --from mcp-reader==1.2.3 mcp-reader', 'npx --version']) {
     expect(check(root, 'Bash', { command })).toEqual(pass)
   }
   blocked(check(root, 'Bash', { command: `npx --yes @example/mcp-reader@1.2.3 --file="${name}"` }), 'DW001', name)
+}))
+
+test('hook check requires exact verified package specs without echoing arguments or executing commands', () => workspace(root => {
+  for (const command of [
+    'npm install example-fixture', 'npm install example-fixture@latest', 'npm install example-fixture@^1.2.3',
+    'npm i example-reviewed@1.2.3 example-fixture', 'npx example-fixture --version', 'pip install example-fixture',
+    "pip install 'example-fixture==1.2.*'", 'uvx example-fixture', 'uvx --from example-fixture@latest fixture-tool',
+    'npx --package example-fixture --package example-reviewed@1.2.3 fixture-tool',
+    'npm install example-fixture--reader@1.2.3', 'pip install exаmple-fixture==1.2.3',
+    'npm install example-fixture-officia1@1.2.3',
+    'touch marker && npm install example-fixture',
+  ]) {
+    const result = check(root, 'Bash', { command })
+    blocked(result, 'MG006')
+    const actions = JSON.parse(result.err).actions
+    expect(actions).toHaveLength(1)
+    expect(actions[0].fix).toContain('pin an exact version')
+    expect(result.err).not.toMatch(/example-fixture|exаmple-fixture|example-reviewed|fixture-tool|marker/)
+  }
+  expect(existsSync(join(root, 'marker'))).toBe(false)
+  expect(check(root, 'Bash', { command: [
+    'npm ci',
+    'bun install --frozen-lockfile',
+    'npm install example-fixture@1.2.3',
+    'npm --prefix ./project install @example/fixture@1.2.3-beta.2+build.4 example-reader@2.1.0',
+    'npm install example-alias@npm:@example/fixture@1.2.3',
+    'npm install ./fixtures',
+    'npx --package @example/fixture@1.2.3 fixture-tool --version',
+    'pip install example-fixture==1.2.3',
+    `pip install --index-url https://example.invalid/simple 'example-fixture[extras]==1.2.3.post1'`,
+    'uvx --python 3.12 --from example-fixture==1.2.3 fixture-tool',
+    'uvx example-fixture@1.2.3',
+    `printf '%s\\n' 'npm install example-fixture'`,
+  ].join('\n') })).toEqual(pass)
+}))
+
+test('hook check applies the agent profile to files and package commands without duplicating MCP findings', () => workspace(root => {
+  const write = { file_path: 'migration.sql', content: migration }
+  expect(check(root, 'Write', write, '--profile', 'agent')).toEqual(pass)
+  blocked(check(root, 'Write', write, '--profile', 'fast'), 'DW001', write.file_path)
+  const install = { command: 'npm install example-fixture' }
+  blocked(check(root, 'Bash', install, '--profile', 'agent'), 'MG006')
+  expect(check(root, 'Bash', install, '--profile', 'agent', '--fail-on', 'critical')).toEqual(pass)
+  expect(check(root, 'Bash', install, '--profile', 'fast')).toEqual(pass)
+  const launch = { command: 'npx --yes @example/mcp-reader; npx --yes @example/mcp-reader' }
+  for (const profile of ['agent', 'fast']) {
+    const result = check(root, 'Bash', launch, '--profile', profile)
+    blocked(result, 'MG006', 'mcp-hook.json')
+    expect(JSON.parse(result.err).actions).toHaveLength(1)
+    expect(result.err).not.toContain('@example/mcp-reader')
+  }
 }))
 
 test('hook check uses the matching scanner for literal deployment, migration and push files', () => workspace(root => {
@@ -156,6 +207,26 @@ test('hook install preserves existing integrations and is idempotent across all 
   expect(settings).not.toContain('borea hook check --fail-on high')
   expect(git).toContain('borea scan --changed-only --fail-on critical')
   expect(git).not.toContain('borea scan --changed-only --fail-on high')
+
+  expect(install('--profile', 'strict').code).toBe(0)
+  expect(readFileSync(join(root, files[0]), 'utf8')).toContain('borea hook check --fail-on low --profile strict')
+  expect(readFileSync(join(root, files[4]), 'utf8')).toContain('borea scan --changed-only --fail-on low --profile strict')
+  expect(install('--profile', 'agent').code).toBe(0)
+  const profiled = files.map(file => readFileSync(join(root, file), 'utf8'))
+  expect(JSON.parse(profiled[0]).hooks.PreToolUse).toEqual([
+    { matcher, hooks: [existingHook, { type: 'command', command: 'borea hook check --fail-on high --profile agent' }] },
+    { matcher: 'Read', hooks: [existingHook] },
+  ])
+  for (const content of profiled.slice(1, 4)) {
+    expect(content.match(/<!-- borea-guardrails:start -->/g)).toHaveLength(1)
+    expect(content).toContain('borea scan <changed paths> --format agent --profile agent')
+  }
+  expect(profiled[4].match(/# borea-guardrails:start/g)).toHaveLength(1)
+  expect(profiled[4]).toContain('borea scan --changed-only --fail-on high --profile agent')
+  expect(install('--profile', 'agent').code).toBe(0)
+  expect(files.map(file => readFileSync(join(root, file), 'utf8'))).toEqual(profiled)
+  expect(install().code).toBe(0)
+  expect(files.map(file => readFileSync(join(root, file), 'utf8'))).toEqual(contents)
 }))
 
 test('hook install supports an explicit target directory without creating unrequested guides', () => workspace(root => {

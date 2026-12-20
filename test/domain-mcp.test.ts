@@ -80,7 +80,7 @@ test('MCP negotiates a session, lists all eight tools, scans, explains, fixes, a
     call('domain', 'borea_check_domain', { domain: 'localhost' }),
   ])
   expect(replies).toHaveLength(8)
-  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.1.0' } })
+  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.2.0' } })
   const tools = byId.get('tools')?.result?.tools
   expect(tools?.map(tool => tool.name).sort()).toEqual([
     'borea_check_domain', 'borea_diff_specs', 'borea_explain_rule', 'borea_fix_content', 'borea_list_rules', 'borea_mcp_lock_verify', 'borea_scan_content', 'borea_scan_path',

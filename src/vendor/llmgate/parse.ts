@@ -643,7 +643,8 @@ export function normalizeInput(rootInput: unknown, raw: string, filename = 'prom
         return;
       }
       if (hasKey(TOOL_KEYS, keyNorm)) {
-        hasAgentLoop = true;
+        // Inventory advertised by an MCP server says nothing about the client's loop or token limits.
+        if (!path.startsWith('mcpServers.')) hasAgentLoop = true;
         value.forEach((item, index) => {
           const itemPath = `${path || key}[${index}]`;
           addTool(item, undefined, itemPath);
@@ -689,7 +690,7 @@ export function normalizeInput(rootInput: unknown, raw: string, filename = 'prom
       !('type' in value) &&
       !('tool' in value);
     if (isToolCollection) {
-      hasAgentLoop = true;
+      if (!path.startsWith('mcpServers.')) hasAgentLoop = true;
       if (!Array.isArray(value)) {
         for (const [name, spec] of Object.entries(value)) addTool(spec, name, `${path || key}.${name}`);
       }

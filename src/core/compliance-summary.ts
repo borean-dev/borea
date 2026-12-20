@@ -1,5 +1,5 @@
 import { listRules } from './catalog.ts'
-import { complianceFrameworks, controlNames, frameworkNames } from './compliance.ts'
+import { complianceFrameworks, complianceIds, controlNames, frameworkNames } from './compliance.ts'
 import type { ComplianceFramework } from './compliance.ts'
 import { isSuppressed } from './types.ts'
 import type { EngineName, ScanResult } from './types.ts'
@@ -36,11 +36,11 @@ export function summarizeCompliance(result: ScanResult, frameworks: readonly Com
       }
       return control
     }
-    for (const rule of rules) for (const id of rule.compliance[framework]) {
+    for (const rule of rules) for (const id of complianceIds(rule.compliance, framework)) {
       const engines = row(id).checkedEngines
       if (!engines.includes(rule.engine)) engines.push(rule.engine)
     }
-    for (const finding of result.findings) for (const id of finding.compliance[framework]) {
+    for (const finding of result.findings) for (const id of complianceIds(finding.compliance, framework)) {
       const control = row(id)
       if (!control.checkedEngines.includes(finding.engine)) control.checkedEngines.push(finding.engine)
       if (isSuppressed(finding)) control.suppressedFindings++

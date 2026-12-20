@@ -7,6 +7,9 @@ inputs:
   fail-on:
     description: Minimum severity to block the job, or none (overrides repository policy)
     default: ''
+  profile:
+    description: Scan profile (fast, agent, compliance, or strict)
+    default: ''
   only:
     description: Comma-separated engines to include
     default: ''
@@ -57,6 +60,7 @@ runs:
       env:
         BOREA_PATH: ${{ inputs.path }}
         BOREA_FAIL: ${{ inputs.fail-on }}
+        BOREA_PROFILE: ${{ inputs.profile }}
         BOREA_ONLY: ${{ inputs.only }}
         BOREA_EXCLUDE: ${{ inputs.exclude }}
         BOREA_CHANGED: ${{ inputs.changed-only }}
