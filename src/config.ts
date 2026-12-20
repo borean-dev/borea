@@ -12,10 +12,12 @@ export interface RepositoryPolicy {
   ignorePaths?: readonly string[]
   severityOverrides?: ScanOptions['severityOverrides']
   baselinePath?: string
+  maxWaiverDays?: number
+  requireMcpLock?: boolean
 }
 
 const names = ['.borea.toml', '.borea.json']
-const keys = ['fail_on', 'only', 'exclude_engines', 'disable_rules', 'ignore_paths', 'severity_overrides', 'baseline']
+const keys = ['fail_on', 'only', 'exclude_engines', 'disable_rules', 'ignore_paths', 'severity_overrides', 'baseline', 'max_waiver_days', 'require_mcp_lock']
 const severityNames: readonly string[] = severities
 const invalid = () => new Error('Invalid Borea config.')
 
@@ -64,6 +66,14 @@ function policy(data: unknown, file: string): RepositoryPolicy {
       case 'baseline':
         if (!text(value)) throw invalid()
         result.baselinePath = resolve(dirname(file), value)
+        break
+      case 'max_waiver_days':
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 365) throw invalid()
+        result.maxWaiverDays = value
+        break
+      case 'require_mcp_lock':
+        if (typeof value !== 'boolean') throw invalid()
+        result.requireMcpLock = value
         break
     }
   }
@@ -171,6 +181,21 @@ function toml(source: string): Record<string, unknown> {
       }
       pos++
       return table
+    }
+    if (source.startsWith('true', pos) && (pos + 4 === source.length || /[\s#,\r\n}]/.test(source[pos + 4]))) {
+      pos += 4
+      return true
+    }
+    if (source.startsWith('false', pos) && (pos + 5 === source.length || /[\s#,\r\n}]/.test(source[pos + 5]))) {
+      pos += 5
+      return false
+    }
+    const intMatch = /^\d+(?=$|[\s#,\r\n}])/.exec(source.slice(pos))
+    if (intMatch) {
+      pos += intMatch[0].length
+      const n = Number(intMatch[0])
+      if (!Number.isSafeInteger(n)) throw invalid()
+      return n
     }
     throw invalid()
   }
