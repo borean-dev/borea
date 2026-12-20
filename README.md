@@ -1,18 +1,46 @@
-# Borea DevSecOps
+# Borea DevSecOps & MCP Server
 
-Static security checks for infrastructure, application config and AI agents.
+Static security checks and one unified 8-tool MCP server for infrastructure, application config, and AI coding agents.
 
-Borea 2.2.0 reports the file, line, severity, rule and suggested fix. Local scans do not upload source or require an account. The CLI has 395 rules across 27 engines and no runtime npm dependencies. For editor feedback, see [Borea Inline Guard on Open VSX](https://open-vsx.org/extension/borean-dev/borea-inline-guard).
+Borea 2.2.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 395 rules across 27 engines with zero runtime npm dependencies, verified on a [280-case Canonical + Evasion Buffs benchmark](https://borean.dev/devsecops/benchmark/) (100% precision, 100% recall, 0% evasion, ~141 ms).
+
+- **Borea MCP Guide & Live Simulator:** [borean.dev/mcp](https://borean.dev/mcp/)
+- **Browser Workbench & 395-Rule Reference:** [borean.dev/devsecops](https://borean.dev/devsecops/) · [Rule Catalog](https://borean.dev/devsecops/rules/)
+- **Editor Extension (Cursor, Windsurf, VSCodium, VS Code):** [Borea Inline Guard on Open VSX](https://open-vsx.org/extension/borean-dev/borea-inline-guard)
+- **Org Governance Plane (Policy Sync, Deltas, Waiver Inbox, Audit Evidence):** [governance.borean.dev](https://governance.borean.dev/)
+
+## Install in 10 seconds
+
+**macOS, Linux, WSL & CI (zero npm, zero Homebrew):**
+
+```sh
+curl -fsSL https://borean.dev/install.sh | sh
+```
+
+**Homebrew (macOS & Linux):**
 
 ```sh
 brew install borean-dev/tap/borea
-# Or, with Node 22.18 or later:
-npm install -g @borean/cli
+```
 
+**Connect Borea MCP to your AI coding agent (8 security tools in one stdio server):**
+
+- **Cursor:** [Install Borea MCP in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=borea&config=eyJjb21tYW5kIjoiYm9yZWEiLCJhcmdzIjpbIm1jcCJdfQ==)
+- **VS Code / GitHub Copilot:** [Install Borea MCP in VS Code](vscode:mcp/install?%7B%22name%22%3A%22borea%22%2C%22command%22%3A%22borea%22%2C%22args%22%3A%5B%22mcp%22%5D%7D)
+- **Claude Code (MCP + PreToolUse security hook):**
+  ```sh
+  claude mcp add borea -- borea mcp
+  borea hook install --profile agent
+  ```
+
+**Run your first local scan:**
+
+```sh
 borea scan .
 borea scan . --profile fast
 borea scan infra migrations --only SGBrake,DDLWatch --fail-on medium
 borea scan . --format sarif --fail-on none > borea.sarif
+borea bench --buffs
 ```
 
 ## Commands
