@@ -1,0 +1,2446 @@
+{
+  "version": "2.1.0",
+  "auditDate": "2026-12-20T00:00:00.000Z",
+  "totalCases": 200,
+  "vulnerableCases": 100,
+  "hardenedCases": 100,
+  "truePositives": 100,
+  "falseNegatives": 0,
+  "trueNegatives": 100,
+  "falsePositives": 0,
+  "totalMs": 136.710555,
+  "precision": 1,
+  "recall": 1,
+  "f1": 1,
+  "falsePositiveRate": 0,
+  "avgMsPerCase": 0.683552775,
+  "perEngine": {
+    "GHALint": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 4.415308999999951,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.5519136249999939
+    },
+    "SGBrake": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 12.619016000000002,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 1.5773770000000003
+    },
+    "S3Guard": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 5.335196000000025,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.6668995000000031
+    },
+    "IAMLeast": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 2.1888230000000135,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.2736028750000017
+    },
+    "PlanBrake": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 8.836026999999987,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 1.1045033749999984
+    },
+    "KubeGate": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 6.571941999999979,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.8214927499999973
+    },
+    "RBACLint": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 2.882308000000023,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.3602885000000029
+    },
+    "NetPolSim": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 5.552702000000011,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.6940877500000013
+    },
+    "DDLWatch": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 3.3582750000000203,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.41978437500000254
+    },
+    "PGSec": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 3.2185159999999087,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.4023144999999886
+    },
+    "MCPGuard": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 5.735852000000051,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.7169815000000064
+    },
+    "LLMGate": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 13.878666000000038,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 1.7348332500000048
+    },
+    "NginxSec": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 3.28666199999995,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.41083274999999375
+    },
+    "WebhookSec": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 8.337123999999989,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 1.0421404999999986
+    },
+    "CSPForge": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 4.05379300000007,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.5067241250000087
+    },
+    "CORSGate": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 2.904169999999965,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.36302124999999563
+    },
+    "JWTLint": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 2.3077959999999393,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.2884744999999924
+    },
+    "OAuthLint": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 3.3076909999999486,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.4134613749999936
+    },
+    "SRIHash": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 4.0988469999999495,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.6831411666666583
+    },
+    "SBOMVuln": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 2.639035000000007,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.43983916666666784
+    },
+    "LicGuard": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 2.238968,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.3731613333333333
+    },
+    "CertLint": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 4.027914999999979,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.6713191666666631
+    },
+    "CronLint": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 15.034841999999998,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 2.5058069999999995
+    },
+    "EnvGuard": {
+      "totalCases": 8,
+      "vulnerableCases": 4,
+      "hardenedCases": 4,
+      "truePositives": 4,
+      "falseNegatives": 0,
+      "trueNegatives": 4,
+      "falsePositives": 0,
+      "totalMs": 2.2164259999999842,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.27705324999999803
+    },
+    "DMARCLint": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 2.4989119999999616,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.41648533333332693
+    },
+    "SpecDiff": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 1.8501520000000653,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.30835866666667755
+    },
+    "ProtoDiff": {
+      "totalCases": 6,
+      "vulnerableCases": 3,
+      "hardenedCases": 3,
+      "truePositives": 3,
+      "falseNegatives": 0,
+      "trueNegatives": 3,
+      "falsePositives": 0,
+      "totalMs": 2.0826070000000527,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "falsePositiveRate": 0,
+      "avgMsPerCase": 0.34710116666667545
+    }
+  },
+  "cases": [
+    {
+      "id": "sg-public-ssh/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG001",
+        "SG008"
+      ],
+      "observed": [
+        "SG001",
+        "SG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 9.545740999999992
+    },
+    {
+      "id": "sg-public-ssh/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.8840200000000067
+    },
+    {
+      "id": "sg-public-postgres/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG003",
+        "SG008"
+      ],
+      "observed": [
+        "SG003",
+        "SG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.26121700000000203
+    },
+    {
+      "id": "sg-public-postgres/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.13827799999999968
+    },
+    {
+      "id": "sg-broad-redis/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG008"
+      ],
+      "observed": [
+        "SG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.18189900000000137
+    },
+    {
+      "id": "sg-broad-redis/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.12597500000001105
+    },
+    {
+      "id": "sg-unrestricted-egress/vulnerable",
+      "engine": "SGBrake",
+      "expected": [
+        "SG010"
+      ],
+      "observed": [
+        "SG010"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.0781819999999982
+    },
+    {
+      "id": "sg-unrestricted-egress/hardened",
+      "engine": "SGBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.4037039999999905
+    },
+    {
+      "id": "s3-public-report-read/vulnerable",
+      "engine": "S3Guard",
+      "expected": [
+        "S3001"
+      ],
+      "observed": [
+        "S3001"
+      ],
+      "outcome": "truePositives",
+      "ms": 2.0030670000000015
+    },
+    {
+      "id": "s3-public-report-read/hardened",
+      "engine": "S3Guard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.7955749999999995
+    },
+    {
+      "id": "s3-missing-tls-deny/vulnerable",
+      "engine": "S3Guard",
+      "expected": [
+        "S3003"
+      ],
+      "observed": [
+        "S3003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.43098400000000936
+    },
+    {
+      "id": "s3-missing-tls-deny/hardened",
+      "engine": "S3Guard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.40327300000001287
+    },
+    {
+      "id": "s3-public-canned-acl/vulnerable",
+      "engine": "S3Guard",
+      "expected": [
+        "S3004",
+        "S3005"
+      ],
+      "observed": [
+        "S3004",
+        "S3005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.980470000000011
+    },
+    {
+      "id": "s3-public-canned-acl/hardened",
+      "engine": "S3Guard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2521409999999946
+    },
+    {
+      "id": "s3-partial-public-access-block/vulnerable",
+      "engine": "S3Guard",
+      "expected": [
+        "S3004"
+      ],
+      "observed": [
+        "S3004"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.24020799999999554
+    },
+    {
+      "id": "s3-partial-public-access-block/hardened",
+      "engine": "S3Guard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2294780000000003
+    },
+    {
+      "id": "iam-admin-grant/vulnerable",
+      "engine": "IAMLeast",
+      "expected": [
+        "IL001"
+      ],
+      "observed": [
+        "IL001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.1245779999999996
+    },
+    {
+      "id": "iam-admin-grant/hardened",
+      "engine": "IAMLeast",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24881400000001008
+    },
+    {
+      "id": "iam-logs-service-wildcard/vulnerable",
+      "engine": "IAMLeast",
+      "expected": [
+        "IL016"
+      ],
+      "observed": [
+        "IL016"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.17639899999998931
+    },
+    {
+      "id": "iam-logs-service-wildcard/hardened",
+      "engine": "IAMLeast",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15988900000000683
+    },
+    {
+      "id": "iam-unbounded-kms-decrypt/vulnerable",
+      "engine": "IAMLeast",
+      "expected": [
+        "IL010"
+      ],
+      "observed": [
+        "IL010"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.20468100000000788
+    },
+    {
+      "id": "iam-unbounded-kms-decrypt/hardened",
+      "engine": "IAMLeast",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.09077899999999772
+    },
+    {
+      "id": "iam-unbounded-assume-role/vulnerable",
+      "engine": "IAMLeast",
+      "expected": [
+        "IL006"
+      ],
+      "observed": [
+        "IL006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.11380200000000684
+    },
+    {
+      "id": "iam-unbounded-assume-role/hardened",
+      "engine": "IAMLeast",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0698809999999952
+    },
+    {
+      "id": "plan-database-delete/vulnerable",
+      "engine": "PlanBrake",
+      "expected": [
+        "protected-resource",
+        "stateful-delete",
+        "max-destroy-budget"
+      ],
+      "observed": [
+        "max-destroy-budget",
+        "protected-resource",
+        "stateful-delete"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.7092690000000061
+    },
+    {
+      "id": "plan-database-delete/hardened",
+      "engine": "PlanBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 1.0869979999999941
+    },
+    {
+      "id": "plan-database-replacement/vulnerable",
+      "engine": "PlanBrake",
+      "expected": [
+        "protected-resource",
+        "stateful-delete-before-create",
+        "max-replace-budget"
+      ],
+      "observed": [
+        "max-replace-budget",
+        "protected-resource",
+        "stateful-delete-before-create"
+      ],
+      "outcome": "truePositives",
+      "ms": 3.7183879999999903
+    },
+    {
+      "id": "plan-database-replacement/hardened",
+      "engine": "PlanBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24640999999999735
+    },
+    {
+      "id": "plan-mass-alarm-delete/vulnerable",
+      "engine": "PlanBrake",
+      "expected": [
+        "max-destroy-budget"
+      ],
+      "observed": [
+        "max-destroy-budget"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.1722680000000025
+    },
+    {
+      "id": "plan-mass-alarm-delete/hardened",
+      "engine": "PlanBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.256448000000006
+    },
+    {
+      "id": "plan-alarm-drift/vulnerable",
+      "engine": "PlanBrake",
+      "expected": [
+        "resource-drift"
+      ],
+      "observed": [
+        "resource-drift"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.447544999999991
+    },
+    {
+      "id": "plan-alarm-drift/hardened",
+      "engine": "PlanBrake",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.1987009999999998
+    },
+    {
+      "id": "kube-privileged-container/vulnerable",
+      "engine": "KubeGate",
+      "expected": [
+        "KG001"
+      ],
+      "observed": [
+        "KG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 4.182463999999982
+    },
+    {
+      "id": "kube-privileged-container/hardened",
+      "engine": "KubeGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.6222309999999993
+    },
+    {
+      "id": "kube-privilege-escalation/vulnerable",
+      "engine": "KubeGate",
+      "expected": [
+        "KG003"
+      ],
+      "observed": [
+        "KG003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.47752099999999587
+    },
+    {
+      "id": "kube-privilege-escalation/hardened",
+      "engine": "KubeGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.20277799999999502
+    },
+    {
+      "id": "kube-host-network/vulnerable",
+      "engine": "KubeGate",
+      "expected": [
+        "KG006"
+      ],
+      "observed": [
+        "KG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.2058940000000007
+    },
+    {
+      "id": "kube-host-network/hardened",
+      "engine": "KubeGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.17726999999999293
+    },
+    {
+      "id": "kube-root-image-user/vulnerable",
+      "engine": "KubeGate",
+      "expected": [
+        "KG012"
+      ],
+      "observed": [
+        "KG012"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6464770000000044
+    },
+    {
+      "id": "kube-root-image-user/hardened",
+      "engine": "KubeGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.05730700000000866
+    },
+    {
+      "id": "rbac-role-verb-wildcard/vulnerable",
+      "engine": "RBACLint",
+      "expected": [
+        "RB002"
+      ],
+      "observed": [
+        "RB002"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.6701460000000168
+    },
+    {
+      "id": "rbac-role-verb-wildcard/hardened",
+      "engine": "RBACLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.23248399999999947
+    },
+    {
+      "id": "rbac-cluster-admin-binding/vulnerable",
+      "engine": "RBACLint",
+      "expected": [
+        "RB001"
+      ],
+      "observed": [
+        "RB001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.23928599999999278
+    },
+    {
+      "id": "rbac-cluster-admin-binding/hardened",
+      "engine": "RBACLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24617899999998372
+    },
+    {
+      "id": "rbac-default-account-binding/vulnerable",
+      "engine": "RBACLint",
+      "expected": [
+        "RB012"
+      ],
+      "observed": [
+        "RB012"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15325599999999895
+    },
+    {
+      "id": "rbac-default-account-binding/hardened",
+      "engine": "RBACLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.10041700000002152
+    },
+    {
+      "id": "rbac-token-automount/vulnerable",
+      "engine": "RBACLint",
+      "expected": [
+        "RB013"
+      ],
+      "observed": [
+        "RB013"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15067200000001435
+    },
+    {
+      "id": "rbac-token-automount/hardened",
+      "engine": "RBACLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.08986799999999562
+    },
+    {
+      "id": "netpol-selector-dash-or/vulnerable",
+      "engine": "NetPolSim",
+      "expected": [
+        "NP006"
+      ],
+      "observed": [
+        "NP006"
+      ],
+      "outcome": "truePositives",
+      "ms": 3.0765910000000076
+    },
+    {
+      "id": "netpol-selector-dash-or/hardened",
+      "engine": "NetPolSim",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.487480000000005
+    },
+    {
+      "id": "netpol-wide-egress/vulnerable",
+      "engine": "NetPolSim",
+      "expected": [
+        "NP008"
+      ],
+      "observed": [
+        "NP008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.47194999999999254
+    },
+    {
+      "id": "netpol-wide-egress/hardened",
+      "engine": "NetPolSim",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15521000000001095
+    },
+    {
+      "id": "netpol-inferred-types/vulnerable",
+      "engine": "NetPolSim",
+      "expected": [
+        "NP010"
+      ],
+      "observed": [
+        "NP010"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6088260000000218
+    },
+    {
+      "id": "netpol-inferred-types/hardened",
+      "engine": "NetPolSim",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2699439999999811
+    },
+    {
+      "id": "netpol-ingress-all-ports/vulnerable",
+      "engine": "NetPolSim",
+      "expected": [
+        "NP011"
+      ],
+      "observed": [
+        "NP011"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.32142999999999233
+    },
+    {
+      "id": "netpol-ingress-all-ports/hardened",
+      "engine": "NetPolSim",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.16127099999999928
+    },
+    {
+      "id": "ddl-blocking-index-build/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW001"
+      ],
+      "observed": [
+        "DW001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.6799239999999998
+    },
+    {
+      "id": "ddl-blocking-index-build/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24041800000000535
+    },
+    {
+      "id": "ddl-unbounded-lock-wait/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW009"
+      ],
+      "observed": [
+        "DW009"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15827500000000327
+    },
+    {
+      "id": "ddl-unbounded-lock-wait/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.138448000000011
+    },
+    {
+      "id": "ddl-inline-foreign-key-validation/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW007"
+      ],
+      "observed": [
+        "DW007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.5486239999999896
+    },
+    {
+      "id": "ddl-inline-foreign-key-validation/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.23106100000001106
+    },
+    {
+      "id": "ddl-inline-check-validation/vulnerable",
+      "engine": "DDLWatch",
+      "expected": [
+        "DW015"
+      ],
+      "observed": [
+        "DW015"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.21148500000001036
+    },
+    {
+      "id": "ddl-inline-check-validation/hardened",
+      "engine": "DDLWatch",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15003999999998996
+    },
+    {
+      "id": "pg-hba-trust/vulnerable",
+      "engine": "PGSec",
+      "expected": [
+        "PG001"
+      ],
+      "observed": [
+        "PG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.1706539999999848
+    },
+    {
+      "id": "pg-hba-trust/hardened",
+      "engine": "PGSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.27114599999998745
+    },
+    {
+      "id": "pg-config-tls-disabled/vulnerable",
+      "engine": "PGSec",
+      "expected": [
+        "PG005"
+      ],
+      "observed": [
+        "PG005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3917009999999834
+    },
+    {
+      "id": "pg-config-tls-disabled/hardened",
+      "engine": "PGSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.11281099999999356
+    },
+    {
+      "id": "pg-config-md5-storage/vulnerable",
+      "engine": "PGSec",
+      "expected": [
+        "PG006"
+      ],
+      "observed": [
+        "PG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15493899999998462
+    },
+    {
+      "id": "pg-config-md5-storage/hardened",
+      "engine": "PGSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.05040399999998613
+    },
+    {
+      "id": "pg-tenant-rls-owner-bypass/vulnerable",
+      "engine": "PGSec",
+      "expected": [
+        "PG012"
+      ],
+      "observed": [
+        "PG012"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.9341129999999964
+    },
+    {
+      "id": "pg-tenant-rls-owner-bypass/hardened",
+      "engine": "PGSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.13274799999999232
+    },
+    {
+      "id": "mcp-invisible-tool-name/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG003"
+      ],
+      "observed": [
+        "MG003"
+      ],
+      "outcome": "truePositives",
+      "ms": 2.984938999999997
+    },
+    {
+      "id": "mcp-invisible-tool-name/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.9340230000000247
+    },
+    {
+      "id": "mcp-cross-tool-description/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG004"
+      ],
+      "observed": [
+        "MG004"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3745790000000113
+    },
+    {
+      "id": "mcp-cross-tool-description/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15832499999999072
+    },
+    {
+      "id": "mcp-inert-description-marker/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG001"
+      ],
+      "observed": [
+        "MG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.2670179999999789
+    },
+    {
+      "id": "mcp-inert-description-marker/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.12224800000001323
+    },
+    {
+      "id": "mcp-unpinned-npx/vulnerable",
+      "engine": "MCPGuard",
+      "expected": [
+        "MG006"
+      ],
+      "observed": [
+        "MG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6600120000000231
+    },
+    {
+      "id": "mcp-unpinned-npx/hardened",
+      "engine": "MCPGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2347080000000119
+    },
+    {
+      "id": "llm-mutation-approval/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG006"
+      ],
+      "observed": [
+        "LG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 9.29145600000001
+    },
+    {
+      "id": "llm-mutation-approval/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 1.557456000000002
+    },
+    {
+      "id": "llm-outbound-domain-scope/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG007"
+      ],
+      "observed": [
+        "LG007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.5361609999999928
+    },
+    {
+      "id": "llm-outbound-domain-scope/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.4560610000000054
+    },
+    {
+      "id": "llm-filesystem-scope/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG008"
+      ],
+      "observed": [
+        "LG008"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.1321120000000064
+    },
+    {
+      "id": "llm-filesystem-scope/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.4231900000000053
+    },
+    {
+      "id": "llm-synthetic-contact-in-prompt/vulnerable",
+      "engine": "LLMGate",
+      "expected": [
+        "LG004"
+      ],
+      "observed": [
+        "LG004"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.34387100000000714
+    },
+    {
+      "id": "llm-synthetic-contact-in-prompt/hardened",
+      "engine": "LLMGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.13835900000000834
+    },
+    {
+      "id": "nginx-alias-directory-boundary/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG001"
+      ],
+      "observed": [
+        "NG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.2593589999999892
+    },
+    {
+      "id": "nginx-alias-directory-boundary/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.31657100000001037
+    },
+    {
+      "id": "nginx-obsolete-tls/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG005"
+      ],
+      "observed": [
+        "NG005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.18820199999998977
+    },
+    {
+      "id": "nginx-obsolete-tls/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0921419999999955
+    },
+    {
+      "id": "nginx-weak-tls-cipher/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG006"
+      ],
+      "observed": [
+        "NG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3702509999999961
+    },
+    {
+      "id": "nginx-weak-tls-cipher/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15946699999997804
+    },
+    {
+      "id": "nginx-hsts-header-inheritance/vulnerable",
+      "engine": "NginxSec",
+      "expected": [
+        "NG002"
+      ],
+      "observed": [
+        "NG002"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6513449999999921
+    },
+    {
+      "id": "nginx-hsts-header-inheritance/hardened",
+      "engine": "NginxSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2493249999999989
+    },
+    {
+      "id": "webhook-timing-safe-comparison/vulnerable",
+      "engine": "WebhookSec",
+      "expected": [
+        "WH001"
+      ],
+      "observed": [
+        "WH001"
+      ],
+      "outcome": "truePositives",
+      "ms": 5.004467000000005
+    },
+    {
+      "id": "webhook-timing-safe-comparison/hardened",
+      "engine": "WebhookSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 1.1514180000000067
+    },
+    {
+      "id": "webhook-raw-signature-bytes/vulnerable",
+      "engine": "WebhookSec",
+      "expected": [
+        "WH002"
+      ],
+      "observed": [
+        "WH002"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6876629999999864
+    },
+    {
+      "id": "webhook-raw-signature-bytes/hardened",
+      "engine": "WebhookSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.13008199999998737
+    },
+    {
+      "id": "webhook-verification-enabled/vulnerable",
+      "engine": "WebhookSec",
+      "expected": [
+        "WH003"
+      ],
+      "observed": [
+        "WH003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.8804429999999854
+    },
+    {
+      "id": "webhook-verification-enabled/hardened",
+      "engine": "WebhookSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24292399999998793
+    },
+    {
+      "id": "webhook-replay-window/vulnerable",
+      "engine": "WebhookSec",
+      "expected": [
+        "WH005"
+      ],
+      "observed": [
+        "WH005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15788400000002412
+    },
+    {
+      "id": "webhook-replay-window/hardened",
+      "engine": "WebhookSec",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0822430000000054
+    },
+    {
+      "id": "csp-inline-script/vulnerable",
+      "engine": "CSPForge",
+      "expected": [
+        "CS001"
+      ],
+      "observed": [
+        "CS001"
+      ],
+      "outcome": "truePositives",
+      "ms": 2.3639400000000137
+    },
+    {
+      "id": "csp-inline-script/hardened",
+      "engine": "CSPForge",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.34920199999999113
+    },
+    {
+      "id": "csp-jsonp-allowlist/vulnerable",
+      "engine": "CSPForge",
+      "expected": [
+        "CS005"
+      ],
+      "observed": [
+        "CS005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.44759500000000685
+    },
+    {
+      "id": "csp-jsonp-allowlist/hardened",
+      "engine": "CSPForge",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2420020000000136
+    },
+    {
+      "id": "csp-broad-frame-ancestors/vulnerable",
+      "engine": "CSPForge",
+      "expected": [
+        "CS008"
+      ],
+      "observed": [
+        "CS008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.2652350000000183
+    },
+    {
+      "id": "csp-broad-frame-ancestors/hardened",
+      "engine": "CSPForge",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.13282700000002023
+    },
+    {
+      "id": "csp-short-hsts/vulnerable",
+      "engine": "CSPForge",
+      "expected": [
+        "CS013"
+      ],
+      "observed": [
+        "CS013"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.1434979999999939
+    },
+    {
+      "id": "csp-short-hsts/hardened",
+      "engine": "CSPForge",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.10949400000001219
+    },
+    {
+      "id": "cors-credentialed-reflection/vulnerable",
+      "engine": "CORSGate",
+      "expected": [
+        "CG002"
+      ],
+      "observed": [
+        "CG002"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.9053349999999796
+    },
+    {
+      "id": "cors-credentialed-reflection/hardened",
+      "engine": "CORSGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.4053859999999929
+    },
+    {
+      "id": "cors-credentialed-wildcard/vulnerable",
+      "engine": "CORSGate",
+      "expected": [
+        "CG001"
+      ],
+      "observed": [
+        "CG001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.13973100000001182
+    },
+    {
+      "id": "cors-credentialed-wildcard/hardened",
+      "engine": "CORSGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.07150399999997603
+    },
+    {
+      "id": "cors-credentialed-null-origin/vulnerable",
+      "engine": "CORSGate",
+      "expected": [
+        "CG003"
+      ],
+      "observed": [
+        "CG003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.15340599999998972
+    },
+    {
+      "id": "cors-credentialed-null-origin/hardened",
+      "engine": "CORSGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.10017700000000218
+    },
+    {
+      "id": "cors-credentialed-plaintext-origin/vulnerable",
+      "engine": "CORSGate",
+      "expected": [
+        "CG006"
+      ],
+      "observed": [
+        "CG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.08497900000000413
+    },
+    {
+      "id": "cors-credentialed-plaintext-origin/hardened",
+      "engine": "CORSGate",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.043652000000008684
+    },
+    {
+      "id": "jwt-accept-unsigned-algorithm/vulnerable",
+      "engine": "JWTLint",
+      "expected": [
+        "JL014"
+      ],
+      "observed": [
+        "JL014"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.939091999999988
+    },
+    {
+      "id": "jwt-accept-unsigned-algorithm/hardened",
+      "engine": "JWTLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.1184910000000059
+    },
+    {
+      "id": "jwt-unpinned-verifier-algorithms/vulnerable",
+      "engine": "JWTLint",
+      "expected": [
+        "JL014"
+      ],
+      "observed": [
+        "JL014"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.199120999999991
+    },
+    {
+      "id": "jwt-unpinned-verifier-algorithms/hardened",
+      "engine": "JWTLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.054010999999974274
+    },
+    {
+      "id": "jwt-placeholder-rsa-modulus/vulnerable",
+      "engine": "JWTLint",
+      "expected": [
+        "JL010"
+      ],
+      "observed": [
+        "JL010"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.5069859999999835
+    },
+    {
+      "id": "jwt-placeholder-rsa-modulus/hardened",
+      "engine": "JWTLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.17949500000000285
+    },
+    {
+      "id": "jwt-weak-hmac-jwk/vulnerable",
+      "engine": "JWTLint",
+      "expected": [
+        "JL009",
+        "JL011"
+      ],
+      "observed": [
+        "JL009",
+        "JL011"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.20105599999999413
+    },
+    {
+      "id": "jwt-weak-hmac-jwk/hardened",
+      "engine": "JWTLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.10954399999999964
+    },
+    {
+      "id": "oauth-pkce-s256/vulnerable",
+      "engine": "OAuthLint",
+      "expected": [
+        "OA003"
+      ],
+      "observed": [
+        "OA003"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.8262569999999982
+    },
+    {
+      "id": "oauth-pkce-s256/hardened",
+      "engine": "OAuthLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.3016529999999875
+    },
+    {
+      "id": "oauth-exact-redirect-match/vulnerable",
+      "engine": "OAuthLint",
+      "expected": [
+        "OA004"
+      ],
+      "observed": [
+        "OA004"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.2707049999999924
+    },
+    {
+      "id": "oauth-exact-redirect-match/hardened",
+      "engine": "OAuthLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.14634300000000167
+    },
+    {
+      "id": "oauth-https-redirect/vulnerable",
+      "engine": "OAuthLint",
+      "expected": [
+        "OA005"
+      ],
+      "observed": [
+        "OA005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.31441699999999173
+    },
+    {
+      "id": "oauth-https-redirect/hardened",
+      "engine": "OAuthLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.14832699999999477
+    },
+    {
+      "id": "oauth-require-state/vulnerable",
+      "engine": "OAuthLint",
+      "expected": [
+        "OA006"
+      ],
+      "observed": [
+        "OA006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.18789999999998486
+    },
+    {
+      "id": "oauth-require-state/hardened",
+      "engine": "OAuthLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.11208899999999744
+    },
+    {
+      "id": "env-published-fake-credential/vulnerable",
+      "engine": "EnvGuard",
+      "expected": [
+        "EG006"
+      ],
+      "observed": [
+        "EG006"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.3176679999999976
+    },
+    {
+      "id": "env-published-fake-credential/hardened",
+      "engine": "EnvGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2940490000000011
+    },
+    {
+      "id": "env-placeholder-password/vulnerable",
+      "engine": "EnvGuard",
+      "expected": [
+        "EG005"
+      ],
+      "observed": [
+        "EG005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.20583399999998164
+    },
+    {
+      "id": "env-placeholder-password/hardened",
+      "engine": "EnvGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.09839399999998477
+    },
+    {
+      "id": "env-duplicate-key/vulnerable",
+      "engine": "EnvGuard",
+      "expected": [
+        "EG007"
+      ],
+      "observed": [
+        "EG007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.10138000000000602
+    },
+    {
+      "id": "env-duplicate-key/hardened",
+      "engine": "EnvGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.048128999999988764
+    },
+    {
+      "id": "env-database-tls/vulnerable",
+      "engine": "EnvGuard",
+      "expected": [
+        "EG011"
+      ],
+      "observed": [
+        "EG011"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.10393400000000952
+    },
+    {
+      "id": "env-database-tls/hardened",
+      "engine": "EnvGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.04703800000001479
+    },
+    {
+      "id": "gha-mutable-checkout/vulnerable",
+      "engine": "GHALint",
+      "expected": [
+        "GA003"
+      ],
+      "observed": [
+        "GA003"
+      ],
+      "outcome": "truePositives",
+      "ms": 2.04687899999999
+    },
+    {
+      "id": "gha-mutable-checkout/hardened",
+      "engine": "GHALint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.3279619999999852
+    },
+    {
+      "id": "gha-target-token-scope/vulnerable",
+      "engine": "GHALint",
+      "expected": [
+        "GA017"
+      ],
+      "observed": [
+        "GA017"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.6257579999999905
+    },
+    {
+      "id": "gha-target-token-scope/hardened",
+      "engine": "GHALint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.39711099999999533
+    },
+    {
+      "id": "gha-target-runner-isolation/vulnerable",
+      "engine": "GHALint",
+      "expected": [
+        "GA008"
+      ],
+      "observed": [
+        "GA008"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3063120000000197
+    },
+    {
+      "id": "gha-target-runner-isolation/hardened",
+      "engine": "GHALint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.15239399999998682
+    },
+    {
+      "id": "gha-checkout-credential-retention/vulnerable",
+      "engine": "GHALint",
+      "expected": [
+        "GA010"
+      ],
+      "observed": [
+        "GA010"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.35093499999999267
+    },
+    {
+      "id": "gha-checkout-credential-retention/hardened",
+      "engine": "GHALint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.20795799999999076
+    },
+    {
+      "id": "sri-unpinned-cdn-script/vulnerable",
+      "engine": "SRIHash",
+      "expected": [
+        "SR001",
+        "SR014"
+      ],
+      "observed": [
+        "SR001",
+        "SR014"
+      ],
+      "outcome": "truePositives",
+      "ms": 2.8494759999999815
+    },
+    {
+      "id": "sri-unpinned-cdn-script/hardened",
+      "engine": "SRIHash",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.5204109999999957
+    },
+    {
+      "id": "sri-missing-stylesheet-integrity/vulnerable",
+      "engine": "SRIHash",
+      "expected": [
+        "SR002"
+      ],
+      "observed": [
+        "SR002"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.23416699999998514
+    },
+    {
+      "id": "sri-missing-stylesheet-integrity/hardened",
+      "engine": "SRIHash",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.173372999999998
+    },
+    {
+      "id": "sri-payment-sha256-only/vulnerable",
+      "engine": "SRIHash",
+      "expected": [
+        "SR007"
+      ],
+      "observed": [
+        "SR007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.1949239999999861
+    },
+    {
+      "id": "sri-payment-sha256-only/hardened",
+      "engine": "SRIHash",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.12649600000000305
+    },
+    {
+      "id": "sbom-missing-supplier/vulnerable",
+      "engine": "SBOMVuln",
+      "expected": [
+        "SB001"
+      ],
+      "observed": [
+        "SB001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.6586749999999881
+    },
+    {
+      "id": "sbom-missing-supplier/hardened",
+      "engine": "SBOMVuln",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.3159899999999993
+    },
+    {
+      "id": "sbom-missing-timestamp/vulnerable",
+      "engine": "SBOMVuln",
+      "expected": [
+        "SB002"
+      ],
+      "observed": [
+        "SB002"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.19932199999999511
+    },
+    {
+      "id": "sbom-missing-timestamp/hardened",
+      "engine": "SBOMVuln",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.11500499999999647
+    },
+    {
+      "id": "sbom-missing-package-identity/vulnerable",
+      "engine": "SBOMVuln",
+      "expected": [
+        "SB003"
+      ],
+      "observed": [
+        "SB003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.20365000000001032
+    },
+    {
+      "id": "sbom-missing-package-identity/hardened",
+      "engine": "SBOMVuln",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.14639300000001754
+    },
+    {
+      "id": "license-agpl-service-dependency/vulnerable",
+      "engine": "LicGuard",
+      "expected": [
+        "license-policy"
+      ],
+      "observed": [
+        "license-policy"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.4320320000000208
+    },
+    {
+      "id": "license-agpl-service-dependency/hardened",
+      "engine": "LicGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.14938899999998512
+    },
+    {
+      "id": "license-gpl-distributed-client/vulnerable",
+      "engine": "LicGuard",
+      "expected": [
+        "license-policy"
+      ],
+      "observed": [
+        "license-policy"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.18657799999999725
+    },
+    {
+      "id": "license-gpl-distributed-client/hardened",
+      "engine": "LicGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.08654100000001108
+    },
+    {
+      "id": "license-composer-unasserted/vulnerable",
+      "engine": "LicGuard",
+      "expected": [
+        "license-policy"
+      ],
+      "observed": [
+        "license-policy"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3243050000000096
+    },
+    {
+      "id": "license-composer-unasserted/hardened",
+      "engine": "LicGuard",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.060122999999975946
+    },
+    {
+      "id": "cert-expired-leaf/vulnerable",
+      "engine": "CertLint",
+      "expected": [
+        "CL002"
+      ],
+      "observed": [
+        "CL002"
+      ],
+      "outcome": "truePositives",
+      "ms": 2.467864999999989
+    },
+    {
+      "id": "cert-expired-leaf/hardened",
+      "engine": "CertLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.3609429999999918
+    },
+    {
+      "id": "cert-sha1-signature/vulnerable",
+      "engine": "CertLint",
+      "expected": [
+        "CL006"
+      ],
+      "observed": [
+        "CL006"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.3174319999999966
+    },
+    {
+      "id": "cert-sha1-signature/hardened",
+      "engine": "CertLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.2671980000000076
+    },
+    {
+      "id": "cert-key-in-public-bundle/vulnerable",
+      "engine": "CertLint",
+      "expected": [
+        "CL001"
+      ],
+      "observed": [
+        "CL001"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.36880800000000136
+    },
+    {
+      "id": "cert-key-in-public-bundle/hardened",
+      "engine": "CertLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.24566899999999237
+    },
+    {
+      "id": "cron-february-thirtieth/vulnerable",
+      "engine": "CronLint",
+      "expected": [
+        "CL001"
+      ],
+      "observed": [
+        "CL001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.467408000000006
+    },
+    {
+      "id": "cron-february-thirtieth/hardened",
+      "engine": "CronLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 1.6449790000000064
+    },
+    {
+      "id": "cron-spring-forward-gap/vulnerable",
+      "engine": "CronLint",
+      "expected": [
+        "CL002"
+      ],
+      "observed": [
+        "CL002"
+      ],
+      "outcome": "truePositives",
+      "ms": 8.094622999999984
+    },
+    {
+      "id": "cron-spring-forward-gap/hardened",
+      "engine": "CronLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 1.427344000000005
+    },
+    {
+      "id": "cron-fall-back-replay/vulnerable",
+      "engine": "CronLint",
+      "expected": [
+        "CL003"
+      ],
+      "observed": [
+        "CL003"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.2841860000000054
+    },
+    {
+      "id": "cron-fall-back-replay/hardened",
+      "engine": "CronLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 1.1163019999999904
+    },
+    {
+      "id": "dns-spf-permissive-fallback/vulnerable",
+      "engine": "DMARCLint",
+      "expected": [
+        "DM001"
+      ],
+      "observed": [
+        "DM001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.6910249999999962
+    },
+    {
+      "id": "dns-spf-permissive-fallback/hardened",
+      "engine": "DMARCLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.26625699999999597
+    },
+    {
+      "id": "dns-dmarc-monitor-only/vulnerable",
+      "engine": "DMARCLint",
+      "expected": [
+        "DM007"
+      ],
+      "observed": [
+        "DM007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.2276549999999986
+    },
+    {
+      "id": "dns-dmarc-monitor-only/hardened",
+      "engine": "DMARCLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.11912200000000439
+    },
+    {
+      "id": "dns-spf-conflicting-records/vulnerable",
+      "engine": "DMARCLint",
+      "expected": [
+        "DM005"
+      ],
+      "observed": [
+        "DM005"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.13073299999999222
+    },
+    {
+      "id": "dns-spf-conflicting-records/hardened",
+      "engine": "DMARCLint",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0641199999999742
+    },
+    {
+      "id": "openapi-endpoint-removal/vulnerable",
+      "engine": "SpecDiff",
+      "expected": [
+        "SD001"
+      ],
+      "observed": [
+        "SD001"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.103539000000012
+    },
+    {
+      "id": "openapi-endpoint-removal/hardened",
+      "engine": "SpecDiff",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.3066220000000044
+    },
+    {
+      "id": "openapi-required-query-input/vulnerable",
+      "engine": "SpecDiff",
+      "expected": [
+        "SD003"
+      ],
+      "observed": [
+        "SD003"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.1670620000000156
+    },
+    {
+      "id": "openapi-required-query-input/hardened",
+      "engine": "SpecDiff",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.07497000000000753
+    },
+    {
+      "id": "openapi-status-removal/vulnerable",
+      "engine": "SpecDiff",
+      "expected": [
+        "SD007"
+      ],
+      "observed": [
+        "SD007"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.13070300000001112
+    },
+    {
+      "id": "openapi-status-removal/hardened",
+      "engine": "SpecDiff",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.06725600000001464
+    },
+    {
+      "id": "proto-field-type-change/vulnerable",
+      "engine": "ProtoDiff",
+      "expected": [
+        "PD004"
+      ],
+      "observed": [
+        "PD004"
+      ],
+      "outcome": "truePositives",
+      "ms": 1.3746250000000089
+    },
+    {
+      "id": "proto-field-type-change/hardened",
+      "engine": "ProtoDiff",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.1301029999999912
+    },
+    {
+      "id": "proto-unreserved-field-removal/vulnerable",
+      "engine": "ProtoDiff",
+      "expected": [
+        "PD002"
+      ],
+      "observed": [
+        "PD002"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.14747500000001423
+    },
+    {
+      "id": "proto-unreserved-field-removal/hardened",
+      "engine": "ProtoDiff",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.21959000000001083
+    },
+    {
+      "id": "proto-tag-reuse/vulnerable",
+      "engine": "ProtoDiff",
+      "expected": [
+        "PD003",
+        "PD012"
+      ],
+      "observed": [
+        "PD003",
+        "PD012"
+      ],
+      "outcome": "truePositives",
+      "ms": 0.1297320000000184
+    },
+    {
+      "id": "proto-tag-reuse/hardened",
+      "engine": "ProtoDiff",
+      "expected": [],
+      "observed": [],
+      "outcome": "trueNegatives",
+      "ms": 0.0810820000000092
+    }
+  ]
+}

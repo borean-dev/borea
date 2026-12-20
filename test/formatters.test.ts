@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { formatReport, reportFormats } from '../src/core/formatters.ts'
+import { complianceForRule } from '../src/core/compliance.ts'
 import type { Finding, ScanResult } from '../src/core/types.ts'
 
 const file = '.github/workflows/review #nightly.yml'
@@ -8,6 +9,7 @@ const finding: Finding = {
   file, line: 2, column: 3, severity: 'critical', category: 'ci-cd',
   message: 'Build & test only trusted code', fix: 'Check out the base revision',
   url: 'https://ghalint.borean.dev/', fingerprint: '0011223344556677',
+  compliance: complianceForRule('GHALint', 'GA001'),
 }
 const suppressed: Finding = {
   ...finding, line: 3, message: 'Previously accepted checkout', fingerprint: '8899aabbccddeeff',
@@ -19,7 +21,7 @@ const result: ScanResult = {
 }
 
 test('report formats are selectable by their CLI names', () => {
-  expect(reportFormats).toEqual(['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github'])
+  expect(reportFormats).toEqual(['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent'])
 })
 
 test('text displays the active diagnostic, its code frame, and optional color', () => {
@@ -52,7 +54,7 @@ test('text does not emit terminal controls or print sensitive source values', ()
 test('JSON round trips diagnostic values and includes the suppressed state', () => {
   const reason = '<review> "accepted"\nnext line'
   const input = { ...result, findings: [finding, { ...suppressed, suppressed: { reason, expires: '2027-01-01' } }], parseError: 'Invalid "input"' }
-  expect(JSON.parse(formatReport(input, 'json'))).toEqual({ version: '2.0.0', ...input })
+  expect(JSON.parse(formatReport(input, 'json'))).toEqual({ version: '2.1.0', ...input })
 })
 
 test('SARIF uses catalog descriptions, valid locations, and accepted baseline suppressions', () => {

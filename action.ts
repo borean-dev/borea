@@ -2,6 +2,7 @@ import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:f
 import { join } from 'node:path'
 import { fails, formatReport, parseEngineList, parseThreshold } from './src/core/index.ts'
 import { scanPaths } from './src/fs-scanner.ts'
+import { pushScan } from './src/governance-client.ts'
 
 async function run() {
   const env = process.env
@@ -35,6 +36,10 @@ async function run() {
       body: JSON.stringify({ body: text }), signal: AbortSignal.timeout(10000),
     })
     if (!response.ok) throw Error(`Could not post PR comment (HTTP ${response.status}). Check pull-requests: write.`)
+  }
+  if (env.BOREA_GOVERNANCE_URL) {
+    if (!repo) throw Error('GITHUB_REPOSITORY is required to push a governance scan.')
+    await pushScan(env.BOREA_GOVERNANCE_URL, repo, report, env.BOREA_GOVERNANCE_TOKEN || undefined)
   }
   if (fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
 }

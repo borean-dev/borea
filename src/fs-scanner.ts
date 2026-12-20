@@ -292,6 +292,7 @@ export function scanPaths(paths: readonly string[] = [], options: RepositoryOpti
     licenseMetadata: options.licenseMetadata,
   }
   const findings: Finding[] = []
+  const checkedEngines = new Set<EngineName>()
   const fixes: RepositoryResult['fixes'] = []
   const sources = options.captureSources ? new Map<string, string>() : undefined
   let parseError: string | undefined
@@ -318,7 +319,10 @@ export function scanPaths(paths: readonly string[] = [], options: RepositoryOpti
       }
     }
     for (const finding of result.findings) findings.push(finding)
+    for (const engine of result.checkedEngines ?? []) checkedEngines.add(engine)
     if (result.findings.length) sources?.set(input.file, content)
   }
-  return { ...summarize(findings), fixes, failOn: policy.failOn, ...(sources && { sources }), ...(parseError && { parseError }) }
+  return { ...summarize(findings), fixes, failOn: policy.failOn, ...(sources && { sources }), ...(parseError && { parseError }),
+    ...(checkedEngines.size && { checkedEngines: [...checkedEngines].sort() }),
+    ...(rules.disableRules?.length && { disabledRules: rules.disableRules }) }
 }

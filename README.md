@@ -1,6 +1,6 @@
 # Borea DevSecOps
 
-Borea checks repository files before a change ships. It reports the file, line, severity, rule and suggested fix. Local scans do not upload source or require an account. The package has no runtime npm dependencies.
+Borea 2.1 checks repository files before a change ships. It reports the file, line, severity, rule and suggested fix. Local scans do not upload source or require an account. The CLI checks 389 rules across 27 engines and has no runtime npm dependencies. For editor feedback, see [Borea Inline Guard on Open VSX](https://open-vsx.org/extension/borean-dev/borea-inline-guard).
 
 ```sh
 brew install borean-dev/tap/borea
@@ -24,11 +24,53 @@ borea scan . --format sarif --fail-on none > borea.sarif
 | `borea rules --engine GHALint --severity high` | List rule descriptions. Add `--json` for structured output. |
 | `borea explain GHALint/GA001` | Show the rule, why it matters and how to fix it. Qualify rule IDs shared by two engines. |
 | `borea check example.com` | Check public SPF, DMARC, MTA-STS, TLS, HTTP headers and external HTML asset integrity. |
-| `borea mcp` | Serve all seven Borea MCP tools over standard input and output. |
+| `borea mcp` | Serve eight Borea MCP tools over standard input and output. |
+| `borea hook install` | Add guardrails for Claude Code, Cursor, repository agent instructions and Git. |
+| `borea hook check` | Check proposed Claude Code tool inputs before they run. |
+| `borea mcp-lock generate` / `verify` | Save or check a SHA-256 lock for MCP servers and tools. |
+| `borea push --url <url> --repo <owner/repo>` | Send a scan report to a governance service. |
+| `borea policy pull --url <url>` | Download repository policy from a governance service. |
+| `borea bench` | Run the published 200-case benchmark locally. |
 
 Use `--only` or `--exclude` with comma-separated engine names. `--changed-only` checks the working tree against `HEAD`; put an explicit ref after the flag to check against a different base. Git-ignored files, generated directories and symlinks are skipped during traversal. You can pass a regular file directly to check it even when Git ignores it.
 
-Reports are `text`, `json`, `sarif`, `markdown`, `html`, `junit` or `github`. `--no-color` disables terminal color and `--quiet` hides normal output. The exit codes are **0** for pass, **1** for invalid input or an operational error, and **2** when active findings reach `--fail-on`. The default threshold is `high`. Use `none` to report findings without failing on severity.
+Reports are `text`, `json`, `sarif`, `markdown`, `html`, `junit`, `github` or `agent`. `--no-color` disables terminal color and `--quiet` hides normal output. Exit codes are **0** for pass, **1** for invalid input or an operational error, and **2** for findings at `--fail-on`, MCP lock drift, or a benchmark mismatch. The default threshold is `high`. Use `none` to report findings without failing on severity.
+
+## Agent guardrails
+
+```sh
+borea hook install --fail-on high
+borea hook install --target claude,cursor,agents --dir ./service
+borea scan . --format agent --compliance soc2
+```
+
+Installation adds a Claude Code `PreToolUse` hook, a Cursor project rule, and a managed block in `AGENTS.md` and any existing `CLAUDE.md`. It adds a pre-commit hook when the target directory is a Git worktree. Reinstalling does not duplicate the managed entries or remove existing user hooks. Install `borea` on the `PATH` used by your agent and Git.
+
+`borea hook check` reads Claude Code's JSON input from stdin. It scans proposed writes and edits in memory. For selected deployment commands it checks literal references to local configuration files; it can also flag an unpinned `npx` or `uvx` package. It never runs the supplied command and does not interpret dynamic shell expressions. On a block it exits **2** and returns repair JSON on stderr.
+
+Use `--format agent` for a compact report with locations, active rule IDs, severities, controls, and catalog-based fixes. It omits source snippets and messages derived from source values. `autofixable` means Borea has a fixer for the rule; the fixer still checks the file and policy before making changes.
+
+## Compliance evidence
+
+```sh
+borea rules --engine GHALint --compliance soc2 --json
+borea scan . --compliance soc2,iso27001 --format sarif
+borea scan . --compliance all --format html > evidence.html
+```
+
+Choose `soc2`, `iso27001`, `hipaa`, `pci`, a comma-separated list, or `all`. The HTML report includes timestamped evidence, the checked engines for each control, and separate active and waived counts. PASS means no active findings for that control in the checked scope. These mappings support an audit; they do not attest to compliance or cover controls that Borea did not check.
+
+## Governance sync
+
+```sh
+borea push . --url https://governance.borean.dev --repo example/service --fail-on high
+borea scan . --push https://governance.borean.dev --repo example/service --format json
+borea policy pull --url https://governance.borean.dev --output .borea.toml
+```
+
+Set `BOREA_GOV_TOKEN` in the environment or pass `--token env:MY_TOKEN`. A push sends findings and scan metadata, not source frames or patches, to `/api/scans`. The `push` command prints the server response and then applies the local threshold. `scan --push` can infer the repository from `GITHUB_REPOSITORY` or the Git origin.
+
+`policy pull` requests `/api/policy`, checks the signed response's fields and validates the TOML before replacing the output. It does not verify a signature against a separate trust key. Use a governance host you trust and review policy changes before committing them.
 
 ## Policy and baselines
 
@@ -103,7 +145,7 @@ jobs:
           upload-sarif: 'true'
 ```
 
-`changed-only: 'true'` uses the PR base commit, or `HEAD^` outside a PR; a ref can also be supplied. Other inputs are `only`, `exclude`, `baseline` and `config`. The Action writes annotations and a job summary, and exposes `findings-count` and `sarif-file` before applying the threshold. Posting comments skips fork PRs; remove `pull-requests: write` when comments are off. SARIF upload requires code scanning and `security-events: write`; remove that permission if upload is off.
+`changed-only: 'true'` uses the PR base commit, or `HEAD^` outside a PR; a ref can also be supplied. Other inputs are `only`, `exclude`, `baseline` and `config`. To send reports to governance, set `governance-url` and supply `governance-token` from a GitHub Actions secret. The Action writes annotations and a job summary, and exposes `findings-count` and `sarif-file` before applying the threshold. Posting comments skips fork PRs; remove `pull-requests: write` when comments are off. SARIF upload requires code scanning and `security-events: write`; remove that permission if upload is off.
 
 ## Pre-commit
 
@@ -132,9 +174,25 @@ Configure your MCP client to launch `borea mcp` from the repository it may read:
 }
 ```
 
-The server provides `borea_scan_path`, `borea_scan_content`, `borea_fix_content`, `borea_explain_rule`, `borea_list_rules`, `borea_diff_specs` and `borea_check_domain`. Content fixes return a patch and do not write files. Path scanning is confined to the server's working directory.
+The server provides `borea_scan_path`, `borea_scan_content`, `borea_fix_content`, `borea_explain_rule`, `borea_list_rules`, `borea_diff_specs`, `borea_check_domain` and `borea_mcp_lock_verify`. Content fixes return a patch and do not write files. Path scanning and MCP lock verification are confined to the server's working directory.
 
-The package export is the same pure TypeScript core used by the CLI. Browser and extension hosts can import `scanContent`, `fixContent`, `diffSpecs`, `listRules`, `explainRule` and `formatReport` from `@borean/cli`, or load `dist/core.js` as an ES module. The host supplies file content and handles any filesystem or network access.
+```sh
+borea mcp-lock generate
+borea mcp-lock verify
+```
+
+Generation discovers `.mcp.json`, `mcp*.json`, and `claude_desktop_config.json`. You can also pass paths, including explicitly named manifests. Review and commit `.borea-mcp-lock.json`. Verify reports added, removed, or modified manifests, servers, and tools and exits **2** if the lock cannot be verified. It compares local manifest data, not live MCP servers.
+
+The package export is the same portable core used by the CLI. Browser and extension hosts can import `scanContent`, `fixContent`, `diffSpecs`, `listRules`, `explainRule`, `formatReport`, `complianceFrameworks`, `complianceForRule` and `summarizeCompliance` from `@borean/cli`, or load `dist/core.js` as an ES module. The host supplies file content and handles any filesystem or network access.
+
+## Public benchmark
+
+```sh
+borea bench --format markdown
+borea bench --format json --output bench/latest-results.json
+```
+
+The [published run](bench/latest-results.json) covers 100 vulnerable and 100 hardened cases across all 27 engines. Each vulnerable case must report its declared rule IDs; any active finding from the designated engine on a hardened case counts as a false positive. The runner calls the portable scanner or contract diff and never executes the fixtures. It uses a fixed audit date for date-sensitive checks. Wall-clock timings vary by machine.
 
 ## Build and test
 

@@ -1,6 +1,7 @@
 import { compareContracts } from './adapters/contracts.ts'
 import { severityOf } from './adapters/shared.ts'
 import { adapters, explainRule } from './catalog.ts'
+import { complianceForRule } from './compliance.ts'
 import { classifyFile, portablePath } from './classify.ts'
 import { engineInfo, engineUrl } from './engines.ts'
 import { isSuppressed, severities } from './types.ts'
@@ -10,6 +11,10 @@ import { findWaiver } from './waivers.ts'
 
 export { explainRule, listRules } from './catalog.ts'
 export { classifyFile } from './classify.ts'
+export { complianceFrameworks, complianceForRule, parseComplianceFrameworks } from './compliance.ts'
+export type { ComplianceFramework, ComplianceControls } from './compliance.ts'
+export { summarizeCompliance } from './compliance-summary.ts'
+export type { ComplianceControlSummary, ComplianceFrameworkSummary } from './compliance-summary.ts'
 export { engineNames, parseEngineList } from './engines.ts'
 export { formatReport, reportFormats } from './formatters.ts'
 export type { FormatOptions, ReportFormat } from './formatters.ts'
@@ -50,6 +55,7 @@ function normalize(engine: EngineName, file: string, raw: RawFinding, lines: rea
     message: raw.message ?? rule?.summary ?? raw.title ?? ruleId,
     fix: raw.fix ?? rule?.fix ?? 'Review this finding and the engine documentation.',
     url: rule?.url ?? engineUrl(engine), category: engineInfo[engine][1], ...(cwe && { cwe }),
+    compliance: rule?.compliance ?? complianceForRule(engine, ruleId),
     fingerprint: fingerprint(engine, ruleId, file, lines[line - 1]),
   }
 }
@@ -103,6 +109,7 @@ function applyPolicy(findings: readonly Finding[], lines: readonly string[], opt
           title: 'Expired inline waiver', severity: 'medium', category: finding.category, url: finding.url,
           message: `The inline waiver expired on ${waiver.suppression.expires}. Findings it covered are active again.`,
           fix: 'Resolve the findings or replace the waiver after review.',
+          compliance: complianceForRule(finding.engine, ruleId),
           fingerprint: fingerprint(finding.engine, ruleId, finding.file, lines[waiver.line - 1]),
         })
       }
@@ -128,11 +135,14 @@ export function scanContent(filePath: string, content: string, options: ScanOpti
   }
   if (!routes.length) return summarize([])
   const raw: Finding[] = []
+  const checkedEngines: EngineName[] = []
   let parseError: string | undefined
   let lines: string[] | undefined
   for (const { engine, kind } of routes) {
     try {
       const findings = adapters[engine].scan({ file, content, kind, options, now: options.now })
+      // A lone contract cannot be checked for compatibility.
+      if (engine !== 'SpecDiff' && engine !== 'ProtoDiff') checkedEngines.push(engine)
       if (findings.length) {
         lines ??= content.split(/\r?\n/)
         for (const finding of findings) raw.push(normalize(engine, file, finding, lines))
@@ -141,7 +151,9 @@ export function scanContent(filePath: string, content: string, options: ScanOpti
       if (direct && (json || yaml)) parseError = `Could not parse ${json ? 'JSON' : 'YAML'} for ${engine}: ${file}`
     }
   }
-  return { ...summarize(lines ? applyPolicy(raw, lines, options) : []), ...(parseError && { parseError }) }
+  return { ...summarize(lines ? applyPolicy(raw, lines, options) : []),
+    ...(checkedEngines.length && { checkedEngines }), ...(options.disableRules?.length && { disabledRules: options.disableRules }),
+    ...(parseError && { parseError }) }
 }
 
 function counts(findings: readonly Finding[], keyOf: (finding: Finding) => string | undefined): Map<string, number> {
@@ -208,7 +220,8 @@ export function diffSpecs(oldPath: string, oldContent: string, newPath: string, 
   const file = portablePath(newPath)
   const result = compareContracts(portablePath(oldPath), oldContent, file, newContent)
   const lines = newContent.split(/\r?\n/)
-  const findings = options.exclude?.includes(result.engine) || (options.only && !options.only.includes(result.engine)) ? [] :
-    result.findings.map(raw => normalize(result.engine, file, raw, lines))
-  return { ...summarize(applyPolicy(findings, lines, options)), engine: result.engine, changes: result.changes }
+  const checked = !options.exclude?.includes(result.engine) && (!options.only || options.only.includes(result.engine))
+  const findings = checked ? result.findings.map(raw => normalize(result.engine, file, raw, lines)) : []
+  return { ...summarize(applyPolicy(findings, lines, options)), engine: result.engine, changes: result.changes,
+    ...(checked && { checkedEngines: [result.engine] }), ...(options.disableRules?.length && { disabledRules: options.disableRules }) }
 }

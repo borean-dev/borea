@@ -235,6 +235,7 @@ export const appAdapters = {
     scan({ content }) {
       return scanMcp(content).map(locationFinding)
     },
+    fixRules: ['MG003'],
     fix({ content }, active) {
       const positions = new Set(active.filter(f => f.ruleId === 'MG003').map(f => `${f.line}:${f.column}`))
       if (!positions.size) return
@@ -260,6 +261,7 @@ export const appAdapters = {
     scan({ file, content }) {
       return auditNginx(content, file).findings.map(({ id, line, severity }) => ({ ruleId: id, line, severity }))
     },
+    fixRules: ['NG005', 'NG007'],
     fix({ content }, active) {
       const versionLines = new Set<number>()
       const protocolLines = new Set<number>()

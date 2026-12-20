@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { stdin, stdout } from 'node:process'
 import type { Readable, Writable } from 'node:stream'
 import { checkDomain, DomainInputError } from './check-domain.ts'
@@ -7,6 +7,7 @@ import { VERSION, diffSpecs, explainRule, fixContent, listRules, parseEngineList
 import { engineNames } from './core/engines.ts'
 import { severities, type EngineName, type Severity } from './core/types.ts'
 import { scanPaths } from './fs-scanner.ts'
+import { McpPathError, mcpProjectPath, verifyMcpLock } from './mcp-lock.ts'
 
 const MAX_CONTENT = 1024 * 1024
 const MAX_FRAME = 4 * 1024 * 1024
@@ -27,29 +28,18 @@ class ToolError extends Error {}
 const engine: Schema = { type: 'string', enum: engineNames }
 const engines: Schema = { type: 'array', items: engine, minItems: 1, maxItems: engineNames.length }
 const path: Schema = { type: 'string', minLength: 1, maxLength: 1024 }
+const scopedPaths: Schema = { type: 'array', items: path, minItems: 1, maxItems: 32 }
 const content: Schema = { type: 'string', maxLength: MAX_CONTENT }
 const contentSchema = {
   type: 'object', properties: { file: path, content, only: engines, exclude: engines }, required: ['file', 'content'], additionalProperties: false,
 } as const
 
-const forbiddenPathComponent = /^(?:\.git|\.hg|\.svn|\.ssh|\.aws|\.gnupg|\.npmrc|\.borea\.toml|\.borea\.json|\.borea-baseline\.json)$/i
-const unsafePathChar = /[\\:\x00-\x1f\x7f]/
-
 function isObject(value: unknown): value is Obj {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function projectPath(value: string): string[] {
-  if (isAbsolute(value) || unsafePathChar.test(value)) throw new ProtocolError('Paths must be relative to the MCP server working directory.')
-  const parts = value.split('/').filter(part => part && part !== '.')
-  if (parts.some(part => part === '..' || forbiddenPathComponent.test(part) || (process.platform === 'win32' && /[ .]$/.test(part)))) {
-    throw new ProtocolError('Parent traversal and sensitive metadata paths are outside the MCP read scope.')
-  }
-  return parts
-}
-
 async function scopedPath(root: string, value: string): Promise<string> {
-  const parts = projectPath(value)
+  const parts = mcpProjectPath(value)
   let current = root
   try {
     for (const part of parts) {
@@ -81,7 +71,7 @@ const tools: Record<string, Tool> = {
   borea_scan_path: {
     description: 'Scan regular files or directories below the server working directory. Symlinks and external configuration are not read.',
     inputSchema: {
-      type: 'object', properties: { path, paths: { type: 'array', items: path, minItems: 1, maxItems: 32 }, only: engines, exclude: engines },
+      type: 'object', properties: { path, paths: scopedPaths, only: engines, exclude: engines },
       additionalProperties: false, not: { required: ['path', 'paths'] },
     },
     async run(args, root) {
@@ -89,6 +79,20 @@ const tools: Record<string, Tool> = {
       const paths = await Promise.all(values.map(value => scopedPath(root, value)))
       const { findings, summary, suppressedCount, parseError } = scanPaths(paths, { root, confined: true, noConfig: true, noBaseline: true, ...engineOptions(args) })
       return { findings, summary, suppressedCount, parseError }
+    },
+  },
+  borea_mcp_lock_verify: {
+    description: 'Verify MCP tool definitions against a project lock. Reports added, removed, or changed keys without returning hashes or values.',
+    inputSchema: {
+      type: 'object', properties: { path, paths: scopedPaths, lock: path },
+      additionalProperties: false, not: { required: ['path', 'paths'] },
+    },
+    run(args, root) {
+      const paths = (args.paths as string[] | undefined) ?? (args.path === undefined ? [] : [args.path as string])
+      const lock = args.lock as string | undefined
+      for (const path of paths) mcpProjectPath(path)
+      if (lock !== undefined) mcpProjectPath(lock)
+      return verifyMcpLock(paths, lock, root, true)
     },
   },
   borea_scan_content: {
@@ -223,7 +227,7 @@ function createSession(root: string) {
       const result = await tool.run(args as Obj, root)
       return rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(result) }] })
     } catch (error) {
-      if (error instanceof ProtocolError || error instanceof DomainInputError) return rpcError(id, -32602, error.message)
+      if (error instanceof ProtocolError || error instanceof DomainInputError || error instanceof McpPathError) return rpcError(id, -32602, error.message)
       return rpcResult(id, { isError: true, content: [{ type: 'text', text: error instanceof ToolError ? error.message : 'The tool failed to complete.' }] })
     }
   }

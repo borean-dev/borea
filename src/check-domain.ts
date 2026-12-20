@@ -3,7 +3,7 @@ import { request } from 'node:http'
 import { BlockList, isIP } from 'node:net'
 import { checkServerIdentity, connect, type DetailedPeerCertificate, type TLSSocket } from 'node:tls'
 import { domainToASCII } from 'node:url'
-import { explainRule, fingerprint, scanContent, summarize } from './core/index.ts'
+import { complianceForRule, explainRule, fingerprint, scanContent, summarize } from './core/index.ts'
 import { engineInfo, engineUrl } from './core/engines.ts'
 import type { EngineName, Finding, ScanResult, Severity } from './core/types.ts'
 
@@ -109,7 +109,8 @@ function quoteTxt(chunk: string): string {
 }
 
 function diagnostic(engine: EngineName, file: string, id: string, severity: Severity, title: string, message: string, fix: string): Finding {
-  return { engine, tool: engine, ruleId: id, title, file, line: 1, severity, message, fix, category: engineInfo[engine][1], url: engineUrl(engine), fingerprint: fingerprint(engine, id, file, title) }
+  return { engine, tool: engine, ruleId: id, title, file, line: 1, severity, message, fix, category: engineInfo[engine][1],
+    url: engineUrl(engine), fingerprint: fingerprint(engine, id, file, title), compliance: complianceForRule(engine, id) }
 }
 
 function publicFindings(file: string, source: string, engine: EngineName, site?: string): Finding[] {

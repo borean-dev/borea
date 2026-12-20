@@ -230,6 +230,7 @@ export const supplyAdapters = {
       }))
     },
     fix: fixIntegrity,
+    fixRules: ['SR001', 'SR002'],
   },
   SBOMVuln: {
     rules: rulesFor('SBOMVuln', sbomRules.map(([id, , severity, title, fix]) => ({ id, severity, title, summary: title, fix }))),
@@ -262,6 +263,7 @@ export const supplyAdapters = {
       }))
     },
     fix: fixWorkflowZone,
+    fixRules: ['CL011'],
   },
   EnvGuard: {
     rules: rulesFor('EnvGuard', envRules.map(({ id, title, severity, summary, fix }) => ({ id, title, severity, summary, fix }))),

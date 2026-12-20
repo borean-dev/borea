@@ -1,9 +1,12 @@
-import { explainRule, listRules } from './catalog.ts'
+import { adapters, explainRule, listRules } from './catalog.ts'
+import { complianceFrameworks, complianceTags, selectCompliance } from './compliance.ts'
+import type { ComplianceFramework } from './compliance.ts'
+import { summarizeCompliance } from './compliance-summary.ts'
 import { isSuppressed, severities } from './types.ts'
 import type { Finding, RuleInfo, ScanResult, Severity } from './types.ts'
 import { VERSION } from './version.ts'
 
-export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github'] as const
+export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent'] as const
 export type ReportFormat = typeof reportFormats[number]
 
 export interface FormatOptions {
@@ -11,6 +14,9 @@ export interface FormatOptions {
   color?: boolean
   baseUrl?: string
   context?: string
+  compliance?: readonly ComplianceFramework[]
+  /** Optional host-provided time for the evidence packet. */
+  generatedAt?: Date
 }
 
 const toolName = 'Borea DevSecOps'
@@ -91,7 +97,10 @@ function text(result: ScanResult, options: FormatOptions): string {
     } else if (options.sources?.has(finding.file)) {
       out.push(...frame(finding, ''))
     }
-    out.push(`  = ${oneLine(finding.message)}`, `  = fix: ${oneLine(finding.fix)}`, '')
+    out.push(`  = ${oneLine(finding.message)}`, `  = fix: ${oneLine(finding.fix)}`)
+    const tags = complianceTags(finding.compliance, options.compliance)
+    if (tags.length) out.push(`  = controls: ${tags.join(', ')}`)
+    out.push('')
   }
   out.push(summaryText(result))
   return out.join('\n')
@@ -133,7 +142,7 @@ function sarif(result: ScanResult, options: FormatOptions): string {
         fullDescription: { text: info?.summary || finding.title },
         helpUri: docsUrl(info?.url ?? finding.url),
         help: { text: info?.fix || finding.fix || finding.title },
-        properties: { tags: [finding.engine, info?.category ?? finding.category, ...(cwe ? [cwe] : [])] },
+        properties: { tags: [finding.engine, info?.category ?? finding.category, ...(cwe ? [cwe] : []), ...complianceTags(finding.compliance, options.compliance)] },
       })
     }
     results.push({
@@ -146,6 +155,7 @@ function sarif(result: ScanResult, options: FormatOptions): string {
         region: { startLine: finding.line, startColumn: finding.column },
       } }],
       partialFingerprints: { boreaFingerprint: finding.fingerprint },
+      ...(options.compliance && { properties: { tags: complianceTags(finding.compliance, options.compliance) } }),
       ...(finding.suppressed && isSuppressed(finding) && { suppressions: [{
         kind: finding.suppressed.reason === 'baseline' ? 'external' : 'inSource',
         status: 'accepted', justification: finding.suppressed.reason,
@@ -183,9 +193,12 @@ function markdown(result: ScanResult, options: FormatOptions): string {
   for (const severity of severities) {
     const findings = bySeverity.get(severity)
     if (!findings) continue
-    out.push('', `### ${severity[0]!.toUpperCase()}${severity.slice(1)}`, '', '| Location | Engine / rule | Finding | Fix |', '| --- | --- | --- | --- |')
+    const controls = options.compliance ? ' Compliance controls |' : ''
+    out.push('', `### ${severity[0]!.toUpperCase()}${severity.slice(1)}`, '', `| Location | Engine / rule | Finding | Fix |${controls}`,
+      `| --- | --- | --- | --- |${controls ? ' --- |' : ''}`)
     for (const finding of findings) {
-      out.push(`| ${md(location(finding))} | ${md(`${finding.engine}/${finding.ruleId}`)} | ${md(finding.message)} | ${md(finding.fix)} |`)
+      const tags = controls ? ` ${complianceTags(finding.compliance, options.compliance).map(tag => `\`${tag}\``).join(', ')} |` : ''
+      out.push(`| ${md(location(finding))} | ${md(`${finding.engine}/${finding.ruleId}`)} | ${md(finding.message)} | ${md(finding.fix)} |${tags}`)
     }
   }
   if (engines.size) {
@@ -194,6 +207,24 @@ function markdown(result: ScanResult, options: FormatOptions): string {
   }
   const link = docsUrl(options.baseUrl).replace(/[<>()]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
   out.push('', '`brew install borean-dev/tap/borea` · [Documentation](<' + link + '>)')
+  return out.join('\n')
+}
+
+function evidencePacket(result: ScanResult, frameworks: readonly ComplianceFramework[], generatedAt: Date): string {
+  const timestamp = generatedAt.toISOString()
+  const out = ['<section aria-labelledby="compliance"><h2 id="compliance">Auditor-Ready Compliance Evidence Packet</h2>',
+    `<p>Borea version ${VERSION} · Generated <time datetime="${timestamp}">${timestamp}</time></p>`,
+    '<p>PASS means the enabled checks in the scanned scope had no active findings for that control. This report is not a certification or an assessment of the full framework.</p>']
+  for (const { name, controls } of summarizeCompliance(result, frameworks)) {
+    out.push(`<h3>${markup(name)} Framework Summary</h3>`)
+    if (!controls.length) { out.push('<p>No mapped checks ran in this scope.</p>'); continue }
+    out.push(`<div class="evidence-table"><table aria-label="${markup(name)} Framework Summary"><thead><tr><th scope="col">Control ID</th><th scope="col">Control Name</th><th scope="col">Checked Engines</th><th scope="col">Status</th><th scope="col">Active Findings Count</th><th scope="col">Suppressed/Waived Count</th></tr></thead><tbody>`)
+    for (const { id, name, checkedEngines, status, activeFindings, suppressedFindings } of controls) {
+      out.push(`<tr><th scope="row">${markup(id)}</th><td>${markup(name)}</td><td>${markup(checkedEngines.join(', '))}</td><td>${status}</td><td>${activeFindings}</td><td>${suppressedFindings}</td></tr>`)
+    }
+    out.push('</tbody></table></div>')
+  }
+  out.push('</section>')
   return out.join('\n')
 }
 
@@ -208,18 +239,20 @@ main{max-width:68rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header{border-bloc
 h1,h2,p{margin:.25rem 0 .75rem}h1{font-size:clamp(1.75rem,5vw,3rem)}h2{font-size:1.2rem}.counts{display:flex;flex-wrap:wrap;gap:.6rem;margin:0;padding:0;list-style:none}
 .counts li,article{background:var(--card);border:1px solid #D7D5CD;padding:.75rem 1rem}article{margin-block:1rem;overflow-wrap:anywhere;white-space:pre-wrap}article>*{white-space:normal}.detail{white-space:pre-wrap}
 .tag,a{color:var(--accent)}.tag{font-weight:700;text-transform:uppercase}footer{margin-top:2rem}code{overflow-wrap:anywhere}
+.evidence-table{overflow:auto}table{width:100%;border-collapse:collapse;background:var(--card)}th,td{padding:.5rem;border:1px solid #D7D5CD;text-align:left}
 </style></head><body><main><header>
 <p class="tag">Audit report · v${VERSION}</p><h1>${toolName}</h1>`]
   if (options.context) out.push(`<p class="detail">${markup(options.context)}</p>`)
   out.push(`<p>${summaryText(result)}</p><ul class="counts" aria-label="Active finding counts">${severities.map(severity => `<li><strong>${result.summary[severity]}</strong> ${severity}</li>`).join('')}</ul></header>`)
   if (result.parseError) out.push(`<p class="detail"><strong>Scan error:</strong> ${markup(result.parseError)}</p>`)
+  if (options.compliance?.length) out.push(evidencePacket(result, options.compliance, options.generatedAt ?? new Date()))
   for (const finding of result.findings) {
     const waiver = finding.suppressed
     const note = waiver ? `<p class="detail"><strong>${waiver.expired ? 'Expired waiver' : 'Suppressed'}:</strong> ${markup(waiver.reason)}${waiver.expires ? ` (${waiver.expired ? 'expired' : 'expires'} ${markup(waiver.expires)})` : ''}</p>` : ''
     out.push(`<article><p><span class="tag">${finding.severity}</span> · ${markup(`${finding.engine}/${finding.ruleId}`)}</p><h2>${markup(finding.title)}</h2><p><code>${markup(location(finding))}</code></p><p class="detail">${markup(finding.message)}</p><p class="detail"><strong>Fix:</strong> ${markup(finding.fix)}</p>${note}</article>`)
   }
   out.push(`<footer><a href="${markup(docsUrl(options.baseUrl))}">Documentation</a></footer></main></body></html>`)
-  return out.join('\n')
+  return out.join('\n').replaceAll('\u2014', ' - ')
 }
 
 function junit(result: ScanResult, options: FormatOptions): string {
@@ -262,11 +295,59 @@ function github(result: ScanResult): string {
   return out.join('\n')
 }
 
+function agent(result: ScanResult, options: FormatOptions): string {
+  const frameworks = options.compliance ?? complianceFrameworks
+  const actions = []
+  for (const finding of result.findings) {
+    if (isSuppressed(finding)) continue
+    const { file, line, engine, ruleId, severity } = finding
+    const rule = explainRule(ruleId, engine)
+    // Per-finding messages, fixes, and parse diagnostics can interpolate source values.
+    // Use only catalog text and fixed fallback text, never snippets or waiver reasons.
+    actions.push({ file, line, engine, ruleId, severity, compliance: selectCompliance(finding.compliance, frameworks),
+      message: rule?.summary || (ruleId === 'BOREA_EXPIRED_WAIVER' ? 'A waiver has expired.' : 'Review this diagnostic.'),
+      fix: rule?.fix || (ruleId === 'BOREA_EXPIRED_WAIVER' ? 'Resolve the findings or review the waiver.' : 'Consult the engine documentation.'),
+      autofixable: adapters[engine].fixRules?.includes(ruleId) ?? false,
+    })
+  }
+  return JSON.stringify({ version: VERSION, status: result.summary.total || result.parseError ? 'fail' : 'pass', summary: result.summary, actions })
+}
+
+export const ruleCatalogFormats: readonly ReportFormat[] = ['text', 'json', 'sarif', 'markdown', 'agent']
+
+export function formatRuleCatalog(rules: readonly RuleInfo[], format: ReportFormat, frameworks?: readonly ComplianceFramework[]): string {
+  if (format === 'json' || format === 'agent') {
+    const entries = frameworks || format === 'agent' ? rules.map(rule => ({
+      ...rule, compliance: selectCompliance(rule.compliance, frameworks ?? complianceFrameworks),
+    })) : rules
+    return JSON.stringify(entries, null, format === 'json' ? 2 : undefined)
+  }
+  if (format === 'sarif') {
+    return JSON.stringify({
+      $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0',
+      runs: [{ tool: { driver: { name: toolName, semanticVersion: VERSION, rules: rules.map(rule => ({
+        id: `${rule.engine}/${rule.id}`, shortDescription: { text: rule.title }, helpUri: docsUrl(rule.url),
+        properties: { tags: [rule.engine, rule.category, ...complianceTags(rule.compliance, frameworks)] },
+      })) } }, results: [] }],
+    }, null, 2)
+  }
+  const rows = rules.map(rule => {
+    const cells = [`${rule.engine}/${rule.id}`, rule.severity, rule.title]
+    if (frameworks) cells.push(complianceTags(rule.compliance, frameworks).join(', '))
+    return format === 'markdown' ? `| ${cells.map(md).join(' | ')} |` : cells.join('\t')
+  })
+  if (format === 'markdown') rows.unshift(`| Rule | Severity | Title |${frameworks ? ' Compliance controls |' : ''}`,
+    `| --- | --- | --- |${frameworks ? ' --- |' : ''}`)
+  return rows.join('\n')
+}
+
 export function formatReport(result: ScanResult, format: ReportFormat = 'text', options: FormatOptions = {}): string {
   switch (format) {
     case 'text': return text(result, options)
     case 'json': return JSON.stringify({
-      version: VERSION, summary: result.summary, findings: result.findings, suppressedCount: result.suppressedCount, parseError: result.parseError,
+      version: VERSION, summary: result.summary, suppressedCount: result.suppressedCount, parseError: result.parseError,
+      findings: options.compliance ? result.findings.map(finding => ({ ...finding, compliance: selectCompliance(finding.compliance, options.compliance!) })) : result.findings,
+      ...(options.compliance && { compliance: summarizeCompliance(result, options.compliance) }),
       ...('changes' in result && 'engine' in result && { engine: result.engine, changes: result.changes }),
     }, null, 2)
     case 'sarif': return sarif(result, options)
@@ -274,5 +355,6 @@ export function formatReport(result: ScanResult, format: ReportFormat = 'text', 
     case 'html': return html(result, options)
     case 'junit': return junit(result, options)
     case 'github': return github(result)
+    case 'agent': return agent(result, options)
   }
 }

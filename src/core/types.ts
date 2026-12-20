@@ -1,3 +1,4 @@
+import type { ComplianceControls } from './compliance.ts'
 import type { EngineName } from './engines.ts'
 export type { EngineName }
 
@@ -15,6 +16,7 @@ export interface RuleInfo {
   summary: string
   fix: string
   url: string
+  compliance: ComplianceControls
   cwe?: string
 }
 
@@ -31,6 +33,7 @@ export interface Finding {
   fix: string
   url: string
   category: Category
+  compliance: ComplianceControls
   cwe?: string
   fingerprint: string
   suppressed?: { reason: string; expires?: string; expired?: boolean }
@@ -59,6 +62,8 @@ export interface ScanResult {
   findings: Finding[]
   summary: Record<Severity | 'total', number>
   suppressedCount: number
+  checkedEngines?: readonly EngineName[]
+  disabledRules?: readonly string[]
   parseError?: string
 }
 
@@ -93,4 +98,6 @@ export interface Adapter {
   rules: readonly RuleInfo[]
   scan(context: AdapterContext): readonly RawFinding[]
   fix?(context: AdapterContext, active: readonly Finding[]): string | undefined
+  /** Rules with a built-in fix, subject to source and policy checks. */
+  fixRules?: readonly string[]
 }

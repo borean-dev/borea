@@ -471,6 +471,7 @@ export const infraAdapters = {
     rules: rulesFor('GHALint', Object.entries(gha.rules).map(([id, [severity, title, summary, fix]]) => ({ id, severity, title, summary, fix }))),
     scan: scanWorkflow,
     fix: fixWorkflow,
+    fixRules: ['GA003', 'GA010'],
   },
   SGBrake: {
     rules: rulesFor('SGBrake', sg.rules.map(rule => {
@@ -482,6 +483,7 @@ export const infraAdapters = {
       message: sgSummaries.get(f.id), fix: f.remediation,
     })),
     fix: fixSG,
+    fixRules: ['SG011'],
   },
   S3Guard: {
     rules: rulesFor('S3Guard', s3.ruleList.map(({ id, title, severity, summary, fix, path }) => ({
@@ -492,6 +494,7 @@ export const infraAdapters = {
       message: s3.rules[f.rule].summary, fix: f.fix,
     })),
     fix: fixS3,
+    fixRules: ['S3003'],
   },
   IAMLeast: {
     rules: rulesFor('IAMLeast', iam.rules.map(({ id, title, severity, risk, fix, path }) => ({
@@ -499,6 +502,7 @@ export const infraAdapters = {
     }))),
     scan: scanIAM,
     fix: fixIAM,
+    fixRules: ['IL001', 'IL016'],
   },
   PlanBrake: {
     rules: rulesFor('PlanBrake', Object.entries(planDefinitions).map(([id, [severity, title, summary, fix]]) => ({ id, severity, title, summary, fix }))),
@@ -510,6 +514,7 @@ export const infraAdapters = {
     }))),
     scan: scanKube,
     fix: fixKube,
+    fixRules: ['KG001', 'KG003'],
   },
   RBACLint: {
     rules: rulesFor('RBACLint', rbac.rules.map(({ id, title, severity, fix, path, slug }) => ({
@@ -519,6 +524,7 @@ export const infraAdapters = {
       ruleId: f.id, line: f.line, title: f.title, severity: f.severity, message: `${f.resource}: ${f.evidence}`, fix: f.fix,
     })),
     fix: fixRBAC,
+    fixRules: ['RB013'],
   },
   NetPolSim: {
     rules: rulesFor('NetPolSim', RULES.map(({ id, title, severity, summary, remediation }) => ({
@@ -526,6 +532,7 @@ export const infraAdapters = {
     }))),
     scan: scanNetPol,
     fix: fixNetPol,
+    fixRules: ['NP010'],
   },
   DDLWatch: {
     rules: rulesFor('DDLWatch', Object.entries(ddlRules).map(([id, { title, severity, why }]) => ({
@@ -536,5 +543,6 @@ export const infraAdapters = {
       ...(f.rewrite && { fix: ['DW009', 'DW019'].includes(f.id) ? f.rewrite : `${f.message} Review the engine’s phased rewrite before applying.` }),
     })),
     fix: fixDDL,
+    fixRules: ['DW009'],
   },
 } satisfies Partial<Record<EngineName, Adapter>>

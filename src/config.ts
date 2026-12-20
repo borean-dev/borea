@@ -201,6 +201,12 @@ function toml(source: string): Record<string, unknown> {
   return doc
 }
 
+export function parsePolicyToml(source: string, file: string): RepositoryPolicy {
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\uD800-\uDFFF]|\r(?!\n)/u.test(source)) throw invalid()
+  try { return policy(toml(source.replace(/^\uFEFF/, '')), file) }
+  catch { throw invalid() }
+}
+
 export function loadConfig(root: string, configPath?: string): RepositoryPolicy {
   let file: string | undefined
   let source: string
@@ -217,20 +223,18 @@ export function loadConfig(root: string, configPath?: string): RepositoryPolicy 
     const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | constants.O_NONBLOCK)
     try {
       if (!fstatSync(fd).isFile()) throw new Error()
-      source = readFileSync(fd, 'utf8').replace(/^\uFEFF/, '')
+      source = readFileSync(fd, 'utf8')
     } finally { closeSync(fd) }
   } catch {
     throw new Error('Cannot read Borea config; expected a regular file.')
   }
-  try {
-    switch (extname(file).toLowerCase()) {
-      case '.json': return policy(JSON.parse(source), file)
-      case '.toml': return policy(toml(source), file)
-      default: throw invalid()
-    }
-  } catch {
-    throw invalid()
+  const extension = extname(file).toLowerCase()
+  if (extension === '.toml') return parsePolicyToml(source, file)
+  if (extension === '.json') {
+    try { return policy(JSON.parse(source.replace(/^\uFEFF/, '')), file) }
+    catch { throw invalid() }
   }
+  throw invalid()
 }
 
 export function ignoreMatcher(patterns: readonly string[] = []): (file: string) => boolean {

@@ -22,6 +22,12 @@ inputs:
   config:
     description: Policy path; leave blank to discover .borea.toml or .borea.json
     default: ''
+  governance-url:
+    description: Governance endpoint to receive the scan report; leave blank to disable
+    default: ''
+  governance-token:
+    description: Bearer token or env:VAR; leave blank to use BOREA_GOV_TOKEN
+    default: ''
   comment-pr:
     description: Post the report on a pull request from this repository
     default: 'false'
@@ -57,6 +63,8 @@ runs:
         BOREA_BASELINE: ${{ inputs.baseline }}
         BOREA_CONFIG: ${{ inputs.config }}
         BOREA_COMMENT: ${{ inputs.comment-pr }}
+        BOREA_GOVERNANCE_URL: ${{ inputs.governance-url }}
+        BOREA_GOVERNANCE_TOKEN: ${{ inputs.governance-token }}
         GH_TOKEN: ${{ github.token }}
       run: node "$GITHUB_ACTION_PATH/dist/action.js"
     - if: ${{ always() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif != '' }}

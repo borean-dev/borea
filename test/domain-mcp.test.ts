@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { checkDomain, normalizeDomain, publicAddresses } from '../src/check-domain.ts'
+import { generateMcpLock } from '../src/mcp-lock.ts'
 import { runMcp } from '../src/mcp.ts'
 
 const init = {
@@ -64,7 +65,7 @@ test('address selection fails closed on any non-public answer and has determinis
   ] })
 })
 
-test('MCP negotiates a session, lists all seven tools, scans, explains, fixes, and diffs supplied content', async () => {
+test('MCP negotiates a session, lists all eight tools, scans, explains, fixes, and diffs supplied content', async () => {
   const manifest = JSON.stringify({ tools: [{ name: 'search', description: 'Find\u200b records.', inputSchema: { type: 'object', properties: {} } }] }, null, 2)
   const oldSpec = JSON.stringify({ openapi: '3.1.0', info: { title: 'Fixture', version: '1' }, paths: { '/items': { get: { responses: { 200: { description: 'OK' } } } } } })
   const newSpec = JSON.stringify({ openapi: '3.1.0', info: { title: 'Fixture', version: '2' }, paths: {} })
@@ -79,10 +80,10 @@ test('MCP negotiates a session, lists all seven tools, scans, explains, fixes, a
     call('domain', 'borea_check_domain', { domain: 'localhost' }),
   ])
   expect(replies).toHaveLength(8)
-  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.0.0' } })
+  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.1.0' } })
   const tools = byId.get('tools')?.result?.tools
   expect(tools?.map(tool => tool.name).sort()).toEqual([
-    'borea_check_domain', 'borea_diff_specs', 'borea_explain_rule', 'borea_fix_content', 'borea_list_rules', 'borea_scan_content', 'borea_scan_path',
+    'borea_check_domain', 'borea_diff_specs', 'borea_explain_rule', 'borea_fix_content', 'borea_list_rules', 'borea_mcp_lock_verify', 'borea_scan_content', 'borea_scan_path',
   ])
   expect(tools?.every(tool => tool.annotations.readOnlyHint && !tool.inputSchema.additionalProperties)).toBe(true)
   expect(tools?.filter(tool => tool.annotations.openWorldHint).map(tool => tool.name)).toEqual(['borea_check_domain'])
@@ -151,6 +152,43 @@ test('MCP path scans stay below the working directory and ignore project policy'
       expect(byId.get(id)?.result?.isError).toBe(true)
       expect(byId.get(id)?.result?.content?.[0].text).toContain('symbolic links are not followed')
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
+  }
+})
+
+test('MCP verifies project locks and excludes linked and sensitive metadata from discovery', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'borea-mcp-lock-tool-'))
+  const outside = mkdtempSync(join(tmpdir(), 'borea-mcp-outside-'))
+  try {
+    const manifest = (description: string) => JSON.stringify({ server: 'catalog', tools: [{ name: 'lookup', description }] })
+    const tool = 'borea_mcp_lock_verify'
+    writeFileSync(join(root, '.mcp.json'), manifest('Find records.'))
+    const lock = await generateMcpLock([], undefined, root)
+    mkdirSync(join(root, '.git'))
+    writeFileSync(join(root, '.git', 'mcp-private.json'), 'not a manifest')
+    writeFileSync(join(outside, 'mcp-external.json'), 'not a manifest')
+    symlinkSync(outside, join(root, 'linked-dir'), 'dir')
+    symlinkSync(join(outside, 'mcp-external.json'), join(root, 'mcp-linked.json'), 'file')
+    symlinkSync(lock, join(root, 'linked-lock.json'), 'file')
+    const { byId } = await exchange([
+      init,
+      call('clean', tool),
+      call('traversal', tool, { path: '../mcp-external.json' }),
+      call('absolute', tool, { lock }),
+      call('private', tool, { paths: ['.git/mcp-private.json'] }),
+      call('linked-directory', tool, { path: 'linked-dir' }),
+      call('linked-lock', tool, { lock: 'linked-lock.json' }),
+    ], root)
+    expect(content(byId.get('clean'))).toEqual({ ok: true, changes: [] })
+    for (const id of ['absolute', 'traversal', 'private']) expect(byId.get(id)?.error?.code).toBe(-32602)
+    expect(content(byId.get('linked-directory'))).toMatchObject({ ok: false, changes: [expect.stringContaining('symbolic links are not followed')] })
+    expect(content(byId.get('linked-lock'))).toMatchObject({ ok: false, changes: [expect.stringContaining('Cannot read MCP lock')] })
+
+    writeFileSync(join(root, '.mcp.json'), manifest('PRIVATE_TOOL_DESCRIPTION'))
+    const drift = await exchange([init, call('drift', tool, { paths: ['.mcp.json'], lock: '.borea-mcp-lock.json' })], root)
+    expect(content(drift.byId.get('drift'))).toEqual({ ok: false, changes: ['Tool ".mcp.json" / "catalog" / "lookup": changed'] })
   } finally {
     rmSync(root, { recursive: true, force: true })
     rmSync(outside, { recursive: true, force: true })
