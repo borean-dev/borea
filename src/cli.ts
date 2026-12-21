@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { writeBaseline } from './baseline.ts'
 import { benchFormats, formatBenchmark, runBenchmark, type BenchFormat } from './bench/runner.ts'
 import { checkDomain } from './check-domain.ts'
-import { diffSpecs, engineNames, explainRule, fails, formatReport, listRules, parseComplianceFrameworks, parseEngineList, parseProfile, parseThreshold, profileNames, reportFormats, severities, VERSION } from './core/index.ts'
-import { formatRuleCatalog, ruleCatalogFormats } from './core/formatters.ts'
+import { buildAiBom, diffSpecs, explainRule, fails, formatAiBomText, formatReport, listRules, parseComplianceFrameworks, parseEngineList, parseProfile, parseThreshold, profileNames, reportFormats, severities, VERSION } from './core/index.ts'
+import { formatPatchPreview, formatRuleCatalog, ruleCatalogFormats } from './core/formatters.ts'
 import type { ReportFormat } from './core/index.ts'
-import { inspectPaths, scanPaths, type RepositoryOptions } from './fs-scanner.ts'
+import { scanPaths, type RepositoryOptions } from './fs-scanner.ts'
+import { init } from './init.ts'
 import { pullPolicy, pushScan } from './governance-client.ts'
 import { checkHook, installHooks } from './hooks.ts'
 import { generateMcpLock, verifyMcpLock } from './mcp-lock.ts'
@@ -20,8 +21,10 @@ Usage: borea <command> [options]
 
   scan [paths...]              Scan files and directories (default: .)
   fix [paths...]               Apply safe fixes; --dry-run prints a patch
+  aibom [paths...]             CycloneDX 1.6 AI inventory; --format json|text, --output <path>
   diff <old-file> <new-file>    Compare OpenAPI or Protobuf contracts
   init                         Write .borea.toml (add --ci for workflow, baseline & agent hooks)
+                               --pr [--dry-run] prepares a local setup branch; --warn-only for nonblocking CI
   baseline [paths...]          Snapshot active findings; --output sets the path
   rules                        List rules; --engine, --severity, --json, --compliance
   explain <RULE_ID>            Explain a rule; Engine/RULE_ID disambiguates
@@ -34,8 +37,8 @@ Usage: borea <command> [options]
   mcp-lock generate [paths...] Lock MCP servers and tools; --output
   mcp-lock verify [paths...]   Check MCP lock drift; --lock
   push [paths...]              Scan and send a report; --url, --repo, --token, --fail-on
-  policy pull                  Fetch a policy; --url, --token, --output
-  bench                        Run the 200-case benchmark; add --buffs for mutated cases
+  policy pull                  Fetch a policy; --url, --token, --output, --trust-key <secret-or-env:VAR>
+  bench                        Run the canonical benchmark; add --buffs for mutated cases
                                --format text|json|markdown, --output
 
 Scan options:
@@ -59,6 +62,7 @@ const options = {
   compliance: { type: 'string' }, target: { type: 'string' }, dir: { type: 'string' }, lock: { type: 'string' },
   profile: { type: 'string' }, buffs: { type: 'boolean' }, stdio: { type: 'string' }, timeout: { type: 'string' },
   'allow-local': { type: 'boolean' }, 'include-tests': { type: 'boolean' }, ci: { type: 'boolean' },
+  pr: { type: 'boolean' }, 'warn-only': { type: 'boolean' }, 'trust-key': { type: 'string' },
   url: { type: 'string' }, repo: { type: 'string' }, token: { type: 'string' }, push: { type: 'string' },
   help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const
@@ -66,14 +70,15 @@ const repositoryFlags = ['only', 'exclude', 'changed-only', 'config', 'baseline'
 const outputFlags = ['format', 'fail-on', 'no-color', 'quiet']
 const commands: Readonly<Record<string, readonly string[]>> = {
   scan: [...repositoryFlags, ...outputFlags, 'fix', 'dry-run', 'compliance', 'profile', 'push', 'repo', 'token'],
-  fix: [...repositoryFlags, 'dry-run', 'quiet'],
+  fix: [...repositoryFlags, 'dry-run', 'quiet', 'format'],
+  aibom: [...repositoryFlags, 'output', 'format'],
   diff: outputFlags, check: outputFlags,
-  init: ['ci'], baseline: [...repositoryFlags.filter(flag => flag !== 'baseline' && flag !== 'no-baseline'), 'output'],
+  init: ['ci', 'pr', 'dry-run', 'warn-only', 'fail-on'], baseline: [...repositoryFlags.filter(flag => flag !== 'baseline' && flag !== 'no-baseline'), 'output'],
   rules: ['engine', 'severity', 'json', 'format', 'compliance'], explain: [], mcp: [],
   'hook install': ['target', 'dir', 'fail-on', 'profile'], 'hook check': ['fail-on', 'profile'],
   'mcp-lock generate': ['output'], 'mcp-lock verify': ['lock'],
   'mcp-probe': [...outputFlags, 'stdio', 'url', 'timeout', 'allow-local', 'lock'],
-  push: [...repositoryFlags, 'url', 'repo', 'token', 'fail-on'], 'policy pull': ['url', 'token', 'output'],
+  push: [...repositoryFlags, 'url', 'repo', 'token', 'fail-on'], 'policy pull': ['url', 'token', 'output', 'trust-key'],
   bench: ['format', 'output', 'buffs'],
 }
 
@@ -113,8 +118,9 @@ async function main() {
     if (!commands[command].includes(option)) throw Error(`--${option} is not an option for borea ${command}.`)
   }
   if (values.baseline && values['no-baseline']) throw Error('Choose --baseline or --no-baseline, not both.')
-  const format = (values.format ?? 'text') as ReportFormat
+  const format = (values.format ?? (command === 'aibom' ? 'json' : 'text')) as ReportFormat
   if (!reportFormats.includes(format)) throw Error(`Choose --format ${reportFormats.join('|')}.`)
+  if (format === 'aibom' && command !== 'scan') throw Error('Use --format aibom with borea scan.')
   const profile = values.profile === undefined ? undefined : parseProfile(values.profile)
   const threshold = values['fail-on'] === undefined ? profile?.threshold : parseThreshold(values['fail-on'])
   const compliance = values.compliance === undefined ? profile?.compliance : parseComplianceFrameworks(values.compliance)
@@ -129,29 +135,40 @@ async function main() {
 
   switch (command) {
     case 'scan': case 'fix': {
+      if (command === 'fix' && !['text', 'json', 'agent'].includes(format)) throw Error('Choose --format text|json|agent for borea fix.')
       if (command === 'scan' && values['dry-run'] && !values.fix) throw Error('Use --dry-run with borea scan --fix or borea fix.')
       if (values.push === undefined && (values.repo !== undefined || values.token !== undefined)) throw Error('Use --repo and --token with borea scan --push.')
       const report = scanPaths(paths, { ...repo, fix: command === 'fix' || values.fix,
-        captureSources: command === 'scan' && format === 'text' && !values.quiet })
-      if (report.parseError && format !== 'agent' && format !== 'avid') throw Error(report.parseError)
+        inventory: format === 'aibom' && !values.quiet, captureSources: command === 'scan' && format === 'text' && !values.quiet })
+      if (report.parseError && !['agent', 'avid', 'json', 'markdown', 'aibom'].includes(format)) throw Error(report.parseError)
       if (values.push !== undefined && !report.parseError) {
         const response = await pushScan(values.push, governanceRepository(values.repo), report, values.token)
         if (!values.quiet && format !== 'agent') console.error(JSON.stringify(response, null, 2) ?? 'Scan sent.')
       }
       if (!values.quiet) {
-        const showFixes = command === 'fix' ? console.log : console.error
-        if (command === 'fix' || (values.fix && format !== 'agent')) {
-          if (values['dry-run']) {
-            if (report.fixes.length) (command === 'fix' ? process.stdout : process.stderr).write(report.fixes.map(f => f.diff).join(''))
-            else showFixes('No safe fixes available.')
-          } else if (report.fixes.length) {
-            for (const fix of report.fixes) showFixes(`${fix.file}: applied ${fix.appliedRules.join(', ')}`)
-          } else showFixes('No safe fixes available.')
+        if ((command === 'fix' || values.fix) && format === 'text') {
+          const output = command === 'fix' ? process.stdout : process.stderr
+          if (!report.fixes.length) output.write('No safe fixes available.\n')
+          for (const fix of report.fixes) {
+            const label = fix.applied ? 'applied' : values['dry-run'] ? 'preview' : 'not applied'
+            output.write(`[${fix.status}] ${JSON.stringify(fix.file)}: ${label} ${fix.fixId}\n`)
+          }
+          for (const patch of report.patches) output.write(formatPatchPreview(patch))
         }
-        if (command === 'scan') console.log(formatReport(report, format, { color, compliance, sources: report.sources }))
+        if (command === 'scan' || format !== 'text') console.log(formatReport(report, format, { color, compliance, sources: report.sources }))
       }
       if (report.parseError) process.exitCode = 1
       else if (command === 'scan' && fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
+      return
+    }
+    case 'aibom': {
+      if (format !== 'json' && format !== 'text') throw Error('Choose --format json|text for borea aibom.')
+      const report = scanPaths(paths, { ...repo, inventory: true })
+      const bom = buildAiBom(report.sources!, report.coverage)
+      const output = format === 'json' ? JSON.stringify(bom, null, 2) : formatAiBomText(bom)
+      if (values.output !== undefined) writeFileSync(values.output, `${output}\n`)
+      else console.log(output)
+      if (report.parseError) process.exitCode = 1
       return
     }
     case 'diff': {
@@ -178,64 +195,8 @@ async function main() {
     }
     case 'init': {
       checkArity(paths, 0, command)
-      const found = inspectPaths([], { noConfig: true, noBaseline: true })
-      const suggested = found.length ? found : engineNames
-      const text = ['# Borea DevSecOps repository policy', 'fail_on = "high"', '',
-        `# ${found.length ? 'Detected engines' : 'Available engines'}. Uncomment to restrict coverage.`,
-        `# only = ${JSON.stringify(suggested)}`, '# exclude_engines = []', '# disable_rules = []',
-        '# ignore_paths = ["vendor/**"]', '# baseline = ".borea-baseline.json"', '',
-        '# [severity_overrides]', '# "GHALint/GA001" = "medium"', ''].join('\n')
-      if (!values.ci) {
-        writeFileSync('.borea.toml', text, { flag: 'wx' })
-        console.log('Created .borea.toml.')
-        return
-      }
-      const created: string[] = []
-      if (!existsSync('.borea.toml')) {
-        writeFileSync('.borea.toml', text, { flag: 'wx' })
-        created.push('.borea.toml')
-      }
-      if (!existsSync('.borea-baseline.json')) {
-        const snapshot = scanPaths([], { noBaseline: true })
-        if (!snapshot.parseError && snapshot.summary.total > 0) {
-          writeBaseline('.borea-baseline.json', snapshot.findings)
-          created.push(`.borea-baseline.json (${snapshot.summary.total} findings baselined)`)
-        }
-      }
-      const workflowFile = '.github/workflows/borea.yml'
-      if (!existsSync(workflowFile)) {
-        mkdirSync('.github/workflows', { recursive: true })
-        const workflow = `name: Borea DevSecOps
-on: [pull_request]
-permissions:
-  contents: read
-  pull-requests: write
-  security-events: write
-jobs:
-  borea:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # borea-ignore: GA003 -- track Borea v2 release updates
-      - uses: borean-dev/borea@v2
-        with:
-          path: .
-          profile: fast
-          fail-on: high
-          changed-only: 'true'
-          comment-pr: 'true'
-          upload-sarif: 'true'
-`
-        writeFileSync(workflowFile, workflow, { flag: 'wx' })
-        created.push(workflowFile)
-      }
-      const hooks = installHooks({ profile: 'agent' })
-      if (hooks.length) created.push(`hooks (${hooks.join(', ')})`)
-      console.log(created.length ? `Initialized Borea CI & guardrails: ${created.join('; ')}.` : 'Borea CI & guardrails already initialized.')
+      if (values['warn-only'] && threshold && threshold !== 'none') throw Error('Choose either --warn-only or a blocking --fail-on threshold.')
+      init({ ci: values.ci, pr: values.pr, dryRun: values['dry-run'], threshold: values['warn-only'] ? 'none' : threshold })
       return
     }
     case 'rules': {
@@ -309,7 +270,7 @@ jobs:
     case 'policy pull':
       checkArity(paths, 0, command)
       if (!values.url) throw Error('Pass --url <governance URL>.')
-      await pullPolicy(values.url, values.output, values.token)
+      await pullPolicy(values.url, values.output, values.token, values['trust-key'])
       console.log(`Saved policy to ${values.output ?? '.borea.toml'}.`)
       return
     case 'bench': {

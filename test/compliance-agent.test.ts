@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { traditionalComplianceFrameworks } from '../src/core/compliance.ts'
-import { complianceForRule, complianceFrameworks, formatReport, listRules, parseComplianceFrameworks, scanContent, summarize, summarizeCompliance } from '../src/core/index.ts'
+import { complianceForRule, complianceFrameworks, formatReport, listRules, parseComplianceFrameworks, scanContent, summarize, summarizeCompliance, VERSION } from '../src/core/index.ts'
 
 const cli = resolve('dist/cli.js')
 const migration = 'CREATE INDEX users_email ON users(email);'
@@ -20,7 +20,7 @@ test('the entire catalog maps to real framework controls, including engine and r
   expect(complianceFrameworks).toEqual([...traditionalComplianceFrameworks, 'owasp-llm', 'mitre-atlas', 'avid'])
   for (const rule of rules) {
     for (const framework of traditionalComplianceFrameworks) expect(rule.compliance[framework].length).toBeGreaterThan(0)
-    if (rule.engine === 'MCPGuard' || rule.engine === 'LLMGate') {
+    if (rule.category === 'ai-mcp') {
       expect(rule.compliance.owaspLlm?.length).toBeGreaterThan(0)
       expect(rule.compliance.avid?.length).toBeGreaterThan(0)
     } else {
@@ -47,7 +47,7 @@ test('evidence reports active and waived checks and does not mark unchecked cont
   expect(html.indexOf('<h2 id="compliance">Compliance Evidence Packet</h2>')).toBeGreaterThan(-1)
   expect(html.indexOf('Compliance Evidence Packet')).toBeLessThan(html.indexOf('<article>'))
   expect(html).toContain('Suppressed/Waived Count')
-  expect(html).toContain('Borea version 2.3.0')
+  expect(html).toContain(`Borea version ${VERSION}`)
   expect(html).toContain(when.toISOString())
   expect(html).toContain('<td>FAIL</td><td>1</td><td>1</td>')
   expect(html).not.toContain('PCI DSS 4.0.1')
@@ -89,7 +89,7 @@ test('agent actions contain catalog guidance, never interpolated source values, 
   expect(formatted).not.toContain('private-fixture')
   expect(formatted).not.toContain('\n')
   const output = JSON.parse(formatted)
-  expect(output).toMatchObject({ version: '2.3.0', status: 'fail', summary: scan.summary })
+  expect(output).toMatchObject({ version: VERSION, status: 'fail', summary: scan.summary, coverage: scan.coverage })
   expect(output.actions).toEqual([{
     file, line: 2, engine: 'NginxSec', ruleId: 'NG007', severity: 'low', compliance: { soc2: ['CC6.1', 'CC6.6'] },
     message: expect.stringContaining('Nginx version'), fix: expect.stringContaining('server_tokens off'), autofixable: true,
@@ -174,7 +174,7 @@ test('AVID includes its report sections and all taxonomy tags without copying sc
   expect(JSON.parse(formatted)).toMatchObject({
     data_type: 'AVID',
     data_version: '0.3.3',
-    metadata: { generated_at: when.toISOString(), tool: { version: '2.3.0' }, status: 'error' },
+    metadata: { generated_at: when.toISOString(), tool: { version: VERSION }, status: 'error' },
     affects: { developer: [], deployer: [], artifacts: [] },
     problemtype: { classof: 'Third-party Report', type: 'Detection', description: { lang: 'eng', value: expect.stringContaining('2 active') } },
     impact: {

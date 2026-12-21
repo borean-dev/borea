@@ -1,11 +1,11 @@
 {
   "name": "@borean/cli",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "repository": "github:borean-dev/borea",
   "exports": { ".": "./dist/core.js" },
   "bin": { "borea": "dist/cli.js" },
-  "files": ["dist/core.js", "dist/cli.js", "dist/action.js"],
+  "files": ["dist/core.js", "dist/cli.js", "dist/action.js", "skills/borea-security/SKILL.md"],
   "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "bun run build.ts",

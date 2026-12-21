@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { createHmac, randomBytes } from 'node:crypto'
+import { VERSION } from '../src/core/version.ts'
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -72,7 +74,8 @@ test('compiled CLI pushes report metadata before a failing scan threshold', asyn
     ])
     const first = JSON.parse(received[0].body)
     expect(first).toEqual({
-      repo: 'owner/manual', version: '2.3.0', summary: expect.objectContaining({ total: expect.any(Number) }),
+      repo: 'owner/manual', version: VERSION, summary: expect.objectContaining({ total: expect.any(Number) }),
+      coverage: { status: 'complete', scannedFiles: 1, skippedFiles: 0, enginesRun: ['CSPForge', 'NginxSec'], skippedEngines: [], reasons: [] },
       findings: expect.arrayContaining([expect.objectContaining({ ruleId: 'NG007', file: 'nginx.conf' })]), suppressedCount: 0,
       checkedEngines: ['CSPForge', 'NginxSec'],
     })
@@ -105,6 +108,35 @@ test('compiled policy pull installs TOML that the scanner uses without exposing 
     expect(defaulted.code).toBe(0)
     expect(received[1]?.auth).toBe('Bearer default-policy-test-token')
     expect(readFileSync(join(root, '.borea.toml'), 'utf8')).toBe(toml)
+  })
+})
+
+test('pinned policy pulls verify exact signed bytes before replacement and fail closed without leaking the key', async () => {
+  const key = randomBytes(32).toString('hex')
+  const toml = 'fail_on = "low"\n'
+  const body = JSON.stringify({ toml }, null, 2)
+  await workspace(request => {
+    const route = new URL(request.url).pathname.split('/')[1]
+    const signed = route === 'toml' ? toml : body
+    const signature = createHmac('sha256', key).update(signed).digest('hex')
+    const headers = new Headers()
+    if (route !== 'missing') headers.set('X-Borea-Policy-Signature', route === 'malformed' ? 'sha256=aa' : `sha256=${signature}`)
+    return new Response(route === 'tampered' ? body.replace('low', 'none') : body, { headers })
+  }, async (root, url) => {
+    const path = join(root, '.borea.toml')
+    for (const [route, arg, valid] of [
+      ['wire', 'env:PIN', true], ['toml', key, true], ['wire', undefined, true],
+      ['wire', 'env:UNSET_PIN', false], ['wire', 'wrong', false], ['tampered', undefined, false],
+      ['missing', 'env:PIN', false], ['malformed', 'env:PIN', false],
+    ] as const) {
+      const initial = 'fail_on = "high"\n'
+      writeFileSync(path, initial)
+      const args = ['policy', 'pull', '--url', `${url}/${route}`, ...(arg ? ['--trust-key', arg] : [])]
+      const result = await node(cli, args, root, { BOREA_POLICY_TRUST_KEY: key, PIN: key, UNSET_PIN: '' })
+      expect(result.code).toBe(valid ? 0 : 1)
+      expect((result.out + result.err).includes(key)).toBe(false)
+      expect(readFileSync(path, 'utf8')).toBe(valid ? toml : initial)
+    }
   })
 })
 

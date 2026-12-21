@@ -11,6 +11,7 @@ export const engineInfo = {
   PGSec: ['pgsec', 'database'],
   MCPGuard: ['mcpguard', 'ai-mcp'],
   LLMGate: ['llmgate', 'ai-mcp'],
+  SkillGuard: ['mcpguard', 'ai-mcp'],
   NginxSec: ['nginxsec', 'appsec'],
   WebhookSec: ['webhooksec', 'appsec'],
   CSPForge: ['cspforge', 'appsec'],

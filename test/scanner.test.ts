@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { VERSION } from '../src/core/version.ts'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -17,7 +18,7 @@ function workspace(run: (root: string) => void) {
 }
 
 test('compiled Node CLI has help, version and real rule metadata', () => {
-  expect(node(cli, ['--version'])).toEqual({ code: 0, out: '2.3.0\n', err: '' })
+  expect(node(cli, ['--version'])).toEqual({ code: 0, out: `${VERSION}\n`, err: '' })
   expect(node(cli, ['--help']).out).toContain('borea <command>')
   const result = node(cli, ['rules', '--engine', 'DDLWatch', '--json'])
   expect(result.code).toBe(0)
@@ -91,7 +92,7 @@ test('compiled MCP exchanges newline-delimited JSON-RPC without extra stdout out
   const replies = run.stdout.toString().trimEnd().split('\n').map(line => JSON.parse(line))
   const results = new Map(replies.map(reply => [reply.id, reply.result]))
   expect(replies).toHaveLength(5)
-  expect(results.get(1).serverInfo.version).toBe('2.3.0')
+  expect(results.get(1).serverInfo.version).toBe(VERSION)
   expect(results.get(2).tools).toHaveLength(9)
   expect(JSON.parse(results.get(3).content[0].text).findings.map((f: { ruleId: string }) => f.ruleId)).toContain('MG003')
   expect(JSON.parse(results.get(4).content[0].text).engine).toBe('MCPGuard')

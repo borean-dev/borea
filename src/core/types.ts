@@ -44,6 +44,8 @@ export function isSuppressed(finding: Finding): boolean {
 }
 
 export interface ScanOptions {
+  /** Repository-provided .github/workflows/actions.lock; never fetched by the core. */
+  actionsLock?: string
   direct?: boolean
   only?: readonly EngineName[]
   exclude?: readonly EngineName[]
@@ -58,7 +60,18 @@ export interface ScanOptions {
   licenseMetadata?: Readonly<Record<string, string>>
 }
 
+export interface Coverage {
+  status: 'complete' | 'partial' | 'skipped'
+  scannedFiles: number
+  skippedFiles: number
+  enginesRun: readonly EngineName[]
+  skippedEngines: readonly EngineName[]
+  reasons: readonly string[]
+}
+
 export interface ScanResult {
+  coverage: Coverage
+  fixes?: readonly FileFix[]
   findings: Finding[]
   summary: Record<Severity | 'total', number>
   suppressedCount: number
@@ -67,7 +80,29 @@ export interface ScanResult {
   parseError?: string
 }
 
+export type FixStatus = 'verified' | 'needs-review' | 'failed'
+/** Half-open UTF-16 offsets and inclusive one-based line numbers in the original source. */
+export interface FixSpan { start: number; end: number; startLine: number; endLine: number }
+export interface FixRecord {
+  engine: EngineName
+  ruleId: string
+  fixId: string
+  sourceSha256: string
+  spans: FixSpan[]
+  /** Only original diagnostics actually resolved by the verified candidate. */
+  resolvedLines: number[]
+  status: FixStatus
+}
+
+export interface FileFix extends FixRecord {
+  file: string
+  applied: boolean
+}
+
 export interface FixResult {
+  sourceSha256: string
+  fixes: FixRecord[]
+  status: FixStatus
   changed: boolean
   fixed: string
   appliedRules: string[]

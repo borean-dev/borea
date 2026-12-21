@@ -414,5 +414,5 @@ export async function probeMcp(options: { stdio?: string; url?: string; allowLoc
   if (report.parseError) throw new ProbeError('Cannot scan MCP tool metadata within the scan limits.')
   if (!pins) return report
   const drift = await lockDrift(name, tools, pins(name))
-  return drift.length ? { ...report, ...summarize([...report.findings, ...drift]) } : report
+  return drift.length ? { ...report, ...summarize([...report.findings, ...drift], report.coverage) } : report
 }

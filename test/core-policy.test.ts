@@ -9,7 +9,7 @@ test('the catalog describes real rules from every engine and qualifies overlappi
   const catalog = listRules()
   expect(catalog.length).toBeGreaterThan(200)
   expect(new Set(catalog.map(r => r.engine))).toEqual(new Set(engineNames))
-  expect(engineNames).toHaveLength(27)
+  expect(engineNames).toContain('SkillGuard')
   expect(explainRule('ghalint/ga001')?.title).toBeTruthy()
   expect(explainRule('CronLint/CL001')?.engine).toBe('CronLint')
   expect(explainRule('CertLint/CL001')?.engine).toBe('CertLint')
@@ -102,5 +102,6 @@ test('malformed single JSON yields a sanitized error; discovery skips the same f
   expect(scanContent('mcp.json', input).parseError).toContain('Invalid JSON')
   expect(scanContent('mcp.json', input).parseError).not.toContain('private-value')
   expect(scanContent('mcp.json', input, { direct: false })).toEqual({ findings: [], suppressedCount: 0,
+    coverage: { status: 'skipped', scannedFiles: 0, skippedFiles: 1, enginesRun: [], skippedEngines: ['MCPGuard', 'LLMGate'], reasons: ['Invalid JSON'] },
     summary: { total: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 } })
 })

@@ -79,8 +79,8 @@ const tools: Record<string, Tool> = {
     async run(args, root) {
       const values = (args.paths as string[] | undefined) ?? [(args.path as string | undefined) ?? '.']
       const paths = await Promise.all(values.map(value => scopedPath(root, value)))
-      const { findings, summary, suppressedCount, parseError } = scanPaths(paths, { root, confined: true, noConfig: true, noBaseline: true, ...engineOptions(args) })
-      return { findings, summary, suppressedCount, parseError }
+      const { findings, summary, suppressedCount, parseError, coverage } = scanPaths(paths, { root, confined: true, noConfig: true, noBaseline: true, ...engineOptions(args) })
+      return { findings, summary, suppressedCount, parseError, coverage }
     },
   },
   borea_mcp_lock_verify: {

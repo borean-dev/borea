@@ -169,7 +169,7 @@ function fold(content: string[], first: number): Node {
   for (let i=previous+1; i<content.length; i++) logical.push('')
   return {value:logical.join('\n'), line:first, lines, folds}
 }
-export function parseWorkflow(source: string): Node {
+export function parseDocument(source: string): Node {
   const lines = source.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
   const refs = new YamlReferences(fail, copyAlias)
   let i = 0
@@ -281,6 +281,12 @@ export function parseWorkflow(source: string): Node {
   const root = /^[{&]/.test(first.s) ? readValue(first.s, ++i, first.indent, 0) : readBlock(first.indent, 0)
   if (peek()?.s === '...') i++
   if (peek()) fail(i+1, 'unexpected trailing content')
+  refs.mark(root)
+  return root
+}
+
+export function parseWorkflow(source: string): Node {
+  const root = parseDocument(source)
   const jobs = get(root, 'jobs')
   if (!(jobs?.value instanceof Map) || !jobs.value.size) fail(1, 'expected jobs mapping')
   for (const [,job] of entries(jobs)) {
@@ -289,7 +295,6 @@ export function parseWorkflow(source: string): Node {
     if (steps && !Array.isArray(steps.value)) fail(steps.line, 'expected steps sequence')
     for (const step of items(steps)) if (!(step.value instanceof Map)) fail(step.line, 'expected step mapping')
   }
-  refs.mark(root)
   return root
 }
 

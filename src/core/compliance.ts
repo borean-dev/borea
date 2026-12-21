@@ -106,7 +106,7 @@ const byEngine: Record<EngineName, Mapping> = {
   SGBrake: network, S3Guard: access, IAMLeast: access, PlanBrake: change,
   KubeGate: { ...software, iso27001: ['A.8.9'], pci: ['2.2.1'] }, RBACLint: access, NetPolSim: network,
   GHALint: change, CronLint: change, DDLWatch: database, PGSec: database,
-  MCPGuard: software, LLMGate: software, NginxSec: software, WebhookSec: auth, CSPForge: software,
+  MCPGuard: software, LLMGate: software, SkillGuard: supply, NginxSec: software, WebhookSec: auth, CSPForge: software,
   CORSGate: software, JWTLint: auth, OAuthLint: auth,
   EnvGuard: { ...access, iso27001: ['A.8.5', 'A.8.9'], pci: ['2.2.1', '8.3.1'] },
   SRIHash: integrity, SBOMVuln: { ...supply, soc2: ['CC7.1', 'CC8.1'], iso27001: ['A.5.21', 'A.8.8', 'A.8.25', 'A.8.32'], pci: ['6.3.1', '6.3.2'] },
@@ -130,6 +130,10 @@ const overrides: Partial<Record<EngineName, Readonly<Record<string, Mapping>>>> 
     PG003: addTransportToDatabase, PG005: addTransportToDatabase,
     PG008: { ...database, iso27001: ['A.8.15', 'A.8.16'], hipaa: ['164.312(b)'], pci: ['10.2.1'] },
   },
+  SkillGuard: {
+    SK002: access, SK004: { ...network, soc2: ['CC6.6', 'CC6.7'] }, SK005: software,
+    SK007: access, SK008: software, SK010: access,
+  },
   NginxSec: { NG005: transport, NG006: transport },
   CSPForge: { CS013: transport },
   EnvGuard: { EG011: transport },
@@ -148,13 +152,14 @@ const obfuscatedPrompt: AiMapping = { ...promptInjection, mitreAtlas: ['AML.T005
 const toolSupplyChain: AiMapping = { owaspLlm: ['LLM03:2025'], mitreAtlas: ['AML.T0010.005'], avid: ['AVID-SEC-S0202'] }
 const toolScope: AiMapping = { owaspLlm: ['LLM06:2025'], mitreAtlas: ['AML.T0053'], avid: ['AVID-SEC-S0300'] }
 const toolRouting: AiMapping = { ...toolScope, avid: ['AVID-SEC-S0401'] }
+const toolDisclosure: AiMapping = { owaspLlm: ['LLM02:2025'], mitreAtlas: ['AML.T0086'], avid: ['AVID-SEC-S0301'] }
 const aiByEngine: Partial<Record<EngineName, Readonly<Record<string, AiMapping>>>> = {
   MCPGuard: {
     MG001: promptInjection,
     MG002: { owaspLlm: ['LLM01:2025', 'LLM02:2025'], mitreAtlas: ['AML.T0051', 'AML.T0086'], avid: ['AVID-SEC-S0301'] },
     MG003: obfuscatedPrompt,
     MG004: { ...toolRouting, owaspLlm: ['LLM01:2025', 'LLM06:2025'], mitreAtlas: ['AML.T0051', 'AML.T0053'] },
-    MG005: { owaspLlm: ['LLM02:2025'], mitreAtlas: ['AML.T0086'], avid: ['AVID-SEC-S0301'] },
+    MG005: toolDisclosure,
     MG006: toolSupplyChain,
     MG007: toolScope,
     MG008: { owaspLlm: ['LLM02:2025'], avid: ['AVID-SEC-S0100'] },
@@ -167,6 +172,18 @@ const aiByEngine: Partial<Record<EngineName, Readonly<Record<string, AiMapping>>
     MG015: { owaspLlm: ['LLM05:2025'], avid: ['AVID-SEC-S0100'] },
     MG016: obfuscatedPrompt,
     MG017: toolRouting,
+  },
+  SkillGuard: {
+    SK001: { ...toolSupplyChain, owaspLlm: ['LLM03:2025', 'LLM06:2025'], mitreAtlas: ['AML.T0010.005', 'AML.T0053'] },
+    SK002: toolDisclosure,
+    SK003: toolSupplyChain,
+    SK004: toolDisclosure,
+    SK005: { ...promptInjection, mitreAtlas: ['AML.T0051', 'AML.T0054'], avid: ['AVID-SEC-S0400'] },
+    SK006: toolSupplyChain,
+    SK007: toolScope,
+    SK008: obfuscatedPrompt,
+    SK009: toolSupplyChain,
+    SK010: toolScope,
   },
   LLMGate: {
     LG001: promptInjection,

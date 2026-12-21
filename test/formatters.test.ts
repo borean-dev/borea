@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { VERSION } from '../src/core/version.ts'
 import { formatReport, reportFormats } from '../src/core/formatters.ts'
 import { complianceForRule } from '../src/core/compliance.ts'
 import type { Finding, ScanResult } from '../src/core/types.ts'
@@ -16,12 +17,13 @@ const suppressed: Finding = {
   suppressed: { reason: 'baseline' },
 }
 const result: ScanResult = {
+  coverage: { status: 'complete', scannedFiles: 1, skippedFiles: 0, enginesRun: ['GHALint'], skippedEngines: [], reasons: [] },
   findings: [finding, suppressed], suppressedCount: 1,
   summary: { total: 1, critical: 1, high: 0, medium: 0, low: 0, info: 0 },
 }
 
 test('report formats are selectable by their CLI names', () => {
-  expect(reportFormats).toEqual(['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid'])
+  expect(reportFormats).toEqual(['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid', 'aibom'])
 })
 
 test('text displays the active diagnostic, its code frame, and optional color', () => {
@@ -54,7 +56,7 @@ test('text does not emit terminal controls or print sensitive source values', ()
 test('JSON round trips diagnostic values and includes the suppressed state', () => {
   const reason = '<review> "accepted"\nnext line'
   const input = { ...result, findings: [finding, { ...suppressed, suppressed: { reason, expires: '2027-01-01' } }], parseError: 'Invalid "input"' }
-  expect(JSON.parse(formatReport(input, 'json'))).toEqual({ version: '2.3.0', ...input })
+  expect(JSON.parse(formatReport(input, 'json'))).toEqual({ version: VERSION, ...input })
 })
 
 test('SARIF uses catalog descriptions, valid locations, and accepted baseline suppressions', () => {

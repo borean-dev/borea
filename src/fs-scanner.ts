@@ -1,10 +1,14 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readFileSync, readSync, realpathSync, type Stats } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { defaultBaseline, loadBaseline, writeFileAtomically } from './baseline.ts'
 import { ignoreMatcher, loadConfig, type RepositoryPolicy } from './config.ts'
 import { classifyFile, fixContent, scanContent, summarize } from './core/index.ts'
-import type { EngineName, Finding, FixResult, ScanOptions, ScanResult, Threshold } from './core/types.ts'
+import { isAiSource } from './core/aibom.ts'
+import { CoverageTracker } from './core/coverage.ts'
+import type { EngineName, FileFix, Finding, ScanOptions, ScanResult, Threshold } from './core/types.ts'
+import { reviewBase, type PriorScan } from './review.ts'
 
 export interface RepositoryOptions extends ScanOptions {
   root?: string
@@ -17,13 +21,17 @@ export interface RepositoryOptions extends ScanOptions {
   dryRun?: boolean
   includeTests?: boolean
   captureSources?: boolean
+  inventory?: boolean
+  reviewBase?: string
   /** Restrict scans of untrusted trees to root without consulting Git or repository policy. */
   confined?: true
 }
 
 export interface RepositoryResult extends ScanResult {
   sources?: Map<string, string>
-  fixes: ({ file: string } & Pick<FixResult, 'appliedRules' | 'diff'>)[]
+  fixes: FileFix[]
+  patches: string[]
+  before?: Map<string, PriorScan>
   failOn?: Threshold
 }
 
@@ -93,7 +101,7 @@ function gitFiles(repo: string, scopes: string[], changedOnly?: true | string): 
   return tracked
 }
 
-function select(paths: readonly string[], options: RepositoryOptions, { root, requestedRoot, policy, baselineFile }: Project): Input[] {
+function select(paths: readonly string[], options: RepositoryOptions, { root, requestedRoot, policy, baselineFile }: Project, coverage?: CoverageTracker): Input[] {
   if (options.confined && options.changedOnly !== undefined) throw new Error('Changed-only is unavailable in a confined scan.')
   const operands = paths.length ? paths : ['.']
   const selected = new Map<string, Input>()
@@ -129,7 +137,13 @@ function select(paths: readonly string[], options: RepositoryOptions, { root, re
   }
 
   function add(path: string, direct = false) {
-    if (selected.has(path) || ignored(path) || directoryState(dirname(path)) !== 'safe') return
+    if (selected.has(path)) return
+    if (ignored(path) || directoryState(dirname(path)) !== 'safe') {
+      if (!ignoredFiles.includes(basename(path))) coverage?.skip('File excluded by path policy or unsafe parent')
+      return
+    }
+    // The adjacent lock is a workflow input, not a separately scannable manifest.
+    if (!direct && path.endsWith(`${sep}.github${sep}workflows${sep}actions.lock`)) return
     selected.set(path, { file: relative(root, path).split(sep).join('/'), path, direct })
   }
 
@@ -157,7 +171,10 @@ function select(paths: readonly string[], options: RepositoryOptions, { root, re
       const directory = pending.pop()!
       let handle
       try {
-        if (options.confined && realpathSync(directory) !== directory) continue
+        if (options.confined && realpathSync(directory) !== directory) {
+          coverage?.skip('Unsafe directory', 0)
+          continue
+        }
         if (!options.confined && directory !== start && lstatSync(resolve(directory, '.git'), { throwIfNoEntry: false })) {
           const repo = worktree(directory)
           if (repo === directory) { enlist(repo, directory); continue }
@@ -165,14 +182,18 @@ function select(paths: readonly string[], options: RepositoryOptions, { root, re
         handle = opendirSync(directory)
       } catch {
         if (directory === start) throw new Error('Cannot read scan directory.')
+        coverage?.skip('Unreadable directory', 0)
         continue
       }
       try {
         for (let entry = handle.readSync(); entry; entry = handle.readSync()) {
           if (options.confined && ++traversed > confinedPaths) throw new ConfinedLimitError('Confined scan exceeds the repository path limit; scan fewer paths.')
           const fullPath = resolve(directory, entry.name)
-          if (entry.isDirectory() && !ignored(fullPath, true)) pending.push(fullPath)
-          else if (entry.isFile()) add(fullPath)
+          if (entry.isDirectory()) {
+            if (!ignored(fullPath, true)) pending.push(fullPath)
+            else if (entry.name !== '.git') coverage?.skip('Directory excluded by path policy', 0)
+          } else if (entry.isFile()) add(fullPath)
+          else coverage?.skip('Symlink or non-regular file')
         }
       } finally { handle.closeSync() }
     }
@@ -186,12 +207,18 @@ function select(paths: readonly string[], options: RepositoryOptions, { root, re
     const isLocal = local !== '..' && !local.startsWith(`..${sep}`) && !isAbsolute(local)
     if (options.confined && !isLocal) throw new Error('Scan path is outside the root directory.')
     const path = isLocal ? resolve(root, local) : requested
-    if (ignored(path) || directoryState(dirname(path)) === 'blocked') continue
+    if (ignored(path) || directoryState(dirname(path)) === 'blocked') {
+      coverage?.skip('Path excluded by policy or unsafe parent')
+      continue
+    }
     let stat: Stats | undefined
     try { stat = lstatSync(path, { throwIfNoEntry: false }) } catch {
       throw new Error('Cannot read scan path.')
     }
-    if (stat?.isSymbolicLink() || (stat?.isDirectory() && ignored(path, true))) continue
+    if (stat?.isSymbolicLink() || (stat?.isDirectory() && ignored(path, true))) {
+      coverage?.skip('Symlink or excluded directory', stat.isDirectory() ? 0 : 1)
+      continue
+    }
     if (operands.length === 1 && stat?.isFile() && options.direct !== false) directPath = path
     if (options.changedOnly !== undefined) {
       let directory = stat?.isDirectory() ? path : dirname(path)
@@ -255,12 +282,15 @@ function readSource(input: Input, budget?: ReadBudget): { content: string; stat:
   }
 }
 
-function applyFix(input: Input, before: Stats, fixed: string) {
+export function applyFix(path: string, before: Stats, fixed: string, sourceSha256: string) {
   try {
-    const stat = lstatSync(input.path)
-    if (!stat.isFile() || stat.ino !== before.ino || stat.dev !== before.dev ||
-      stat.mtimeMs !== before.mtimeMs || stat.ctimeMs !== before.ctimeMs || stat.size !== before.size) throw new Error()
-    writeFileAtomically(input.path, fixed, before.mode & 0o777)
+    writeFileAtomically(path, fixed, before.mode & 0o777, () => {
+      const current = readSource({ path, file: path, direct: true })
+      if (!current || createHash('sha256').update(current.content).digest('hex') !== sourceSha256) throw new Error()
+      const stat = lstatSync(path)
+      if (!stat.isFile() || stat.ino !== before.ino || stat.dev !== before.dev ||
+        stat.mtimeMs !== before.mtimeMs || stat.ctimeMs !== before.ctimeMs || stat.size !== before.size) throw new Error()
+    })
   } catch { throw new Error('Cannot apply Borea fix; the file changed or is not writable.') }
 }
 
@@ -294,37 +324,51 @@ export function scanPaths(paths: readonly string[] = [], options: RepositoryOpti
     licenseMetadata: options.licenseMetadata,
   }
   const findings: Finding[] = []
-  const checkedEngines = new Set<EngineName>()
-  const fixes: RepositoryResult['fixes'] = []
-  const sources = options.captureSources ? new Map<string, string>() : undefined
+  const coverage = new CoverageTracker()
+  const fixes: FileFix[] = []
+  const patches: string[] = []
+  const sources = options.captureSources || options.inventory ? new Map<string, string>() : undefined
+  const locks = new Map<string, string | undefined>()
+  const base = options.reviewBase && !options.confined ? reviewBase(root, options.reviewBase) : undefined
+  const before = base ? new Map<string, PriorScan>() : undefined
   let parseError: string | undefined
   const budget = options.confined ? { bytes: confinedScanBytes } : undefined
-  for (const input of select(paths, options, projectInfo)) {
+  for (const input of select(paths, options, projectInfo, coverage)) {
     const source = readSource(input, budget)
-    if (!source) continue
-    const scanOptions = { ...rules, direct: input.direct }
+    if (!source) { coverage.skip('Unreadable, binary or non-regular file'); continue }
+    let actionsLock = options.actionsLock
+    if (actionsLock === undefined && /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(input.file)) {
+      const path = resolve(dirname(input.path), 'actions.lock')
+      if (!locks.has(path)) locks.set(path, readSource({ path, file: 'actions.lock', direct: false }, budget)?.content)
+      actionsLock = locks.get(path)
+    }
+    const scanOptions = { ...rules, direct: input.direct, actionsLock }
     let { content } = source
     let result = scanContent(input.file, content, scanOptions)
     if (input.direct && result.parseError) {
       const format = extname(input.file).toLowerCase() === '.json' ? 'JSON' : 'YAML'
       parseError = `Invalid ${format}: ${JSON.stringify(input.file)}`
     }
+    if (base && before && result.coverage.scannedFiles) {
+      const prior = base(input.file, scanOptions)
+      if (prior) before.set(input.file, prior)
+    }
     if (!result.parseError && result.summary.total && (options.fix || options.dryRun)) {
       const fixed = fixContent(input.file, content, scanOptions)
-      if (fixed.changed) {
-        if (!options.dryRun) {
-          applyFix(input, source.stat, fixed.fixed)
-          content = fixed.fixed
-          result = scanContent(input.file, content, scanOptions)
-        }
-        fixes.push({ file: input.file, appliedRules: fixed.appliedRules, diff: fixed.diff })
-      }
+      const applied = fixed.changed && !options.dryRun && fixed.status === 'verified'
+      if (applied) {
+        applyFix(input.path, source.stat, fixed.fixed, fixed.sourceSha256)
+        content = fixed.fixed
+        result = scanContent(input.file, content, scanOptions)
+      } else if (options.dryRun && fixed.changed) patches.push(fixed.diff)
+      for (const record of fixed.fixes) fixes.push({ ...record, file: input.file, applied })
     }
     for (const finding of result.findings) findings.push(finding)
-    for (const engine of result.checkedEngines ?? []) checkedEngines.add(engine)
-    if (result.findings.length) sources?.set(input.file, content)
+    coverage.add(result.coverage)
+    if (sources && (options.inventory ? isAiSource(input.file, content) : result.findings.length)) sources.set(input.file, content)
   }
-  return { ...summarize(findings), fixes, failOn: policy.failOn, ...(sources && { sources }), ...(parseError && { parseError }),
-    ...(checkedEngines.size && { checkedEngines: [...checkedEngines].sort() }),
+  const scope = coverage.result()
+  return { ...summarize(findings, scope), fixes, patches, failOn: policy.failOn, ...(sources && { sources }), ...(before && { before }), ...(parseError && { parseError }),
+    ...(scope.enginesRun.length && { checkedEngines: scope.enginesRun }),
     ...(rules.disableRules?.length && { disabledRules: rules.disableRules }) }
 }

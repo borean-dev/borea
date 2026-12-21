@@ -3,10 +3,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { writeFileAtomically } from './baseline.ts'
 import { explainRule, fingerprint, parseThreshold, scanContent, summarize, type Finding, type ScanResult, type Threshold } from './core/index.ts'
 import { parseProfile, profileNames } from './core/profiles.ts'
+import { CoverageTracker } from './core/coverage.ts'
 
 const hookTargets = ['claude', 'cursor', 'agents', 'git'] as const
 type HookTarget = typeof hookTargets[number]
-interface HookInstallOptions { directory?: string; targets?: string; threshold?: Threshold; profile?: string }
+interface HookInstallOptions { directory?: string; targets?: string; threshold?: Threshold; profile?: string; includeGit?: boolean }
 interface TextFile { text: string; mode: number; bytes: number }
 
 const maxFileBytes = 4 * 1024 * 1024
@@ -192,7 +193,7 @@ function gitHook(text: string, threshold: Threshold, profileFlag: string): strin
   return `${shebang}${gitStart}\nborea scan --changed-only --fail-on ${threshold}${profileFlag} || exit "$?"\n${gitEnd}\n${text}`
 }
 
-export function installHooks({ directory, targets, threshold, profile }: HookInstallOptions = {}): string[] {
+export function installHooks({ directory, targets, threshold, profile, includeGit = true }: HookInstallOptions = {}): string[] {
   const root = realpathSync(resolve(directory ?? '.'))
   if (!lstatSync(root).isDirectory()) throw Error('Hook installation requires a directory.')
   const selectedProfile = profile === undefined ? undefined : parseProfile(profile)
@@ -206,7 +207,7 @@ export function installHooks({ directory, targets, threshold, profile }: HookIns
     selected.add(name)
   }
   const dotGit = join(root, '.git')
-  if (lstatSync(dotGit, { throwIfNoEntry: false })) selected.add('git')
+  if (includeGit && lstatSync(dotGit, { throwIfNoEntry: false })) selected.add('git')
   const installed: string[] = []
   for (const target of selected) {
     if (target === 'claude') {
@@ -510,8 +511,11 @@ export function checkHook(payload: string, _threshold: Threshold = 'high', root 
   }
   const cwd = typeof event.cwd === 'string' && event.cwd ? canonical(resolve(pathRoot, event.cwd)) : directory
   const findings: Finding[] = []
+  const coverage = new CoverageTracker()
   function scan(file: string, content: string, mcpOnly = false) {
-    for (const finding of scanContent(file, content, mcpOnly ? { only: ['MCPGuard'] } : options).findings) findings.push(finding)
+    const result = scanContent(file, content, mcpOnly ? { only: ['MCPGuard'] } : options)
+    coverage.add(result.coverage)
+    for (const finding of result.findings) findings.push(finding)
   }
   function read(path: string, limit?: number): TextFile | undefined {
     const local = relativeWithin(directory, path)
@@ -537,5 +541,5 @@ export function checkHook(payload: string, _threshold: Threshold = 'high', root 
       }
     }
   }
-  return summarize(findings)
+  return summarize(findings, coverage.result())
 }

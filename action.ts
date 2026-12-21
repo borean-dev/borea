@@ -16,8 +16,8 @@ async function run() {
     only: env.BOREA_ONLY ? parseEngineList(env.BOREA_ONLY) : profile?.only,
     exclude: env.BOREA_EXCLUDE ? parseEngineList(env.BOREA_EXCLUDE) : undefined,
     changedOnly: commit && commit !== 'false' ? commit : undefined,
+    reviewBase: pr?.base?.sha, dryRun: true,
   })
-  if (report.parseError) throw Error(report.parseError)
 
   const sarif = join(mkdtempSync(join(env.RUNNER_TEMP!, 'borea-')), 'report.sarif')
   writeFileSync(sarif, formatReport(report, 'sarif', { compliance: profile?.compliance }))
@@ -25,7 +25,7 @@ async function run() {
   const annotations = formatReport(report, 'github')
   if (annotations) console.log(annotations)
   console.log(`Borea: ${report.summary.total} active findings, ${report.suppressedCount} suppressed. SARIF: ${sarif}`)
-  const body = formatReport(report, 'markdown', { compliance: profile?.compliance })
+  const body = formatReport(report, 'markdown', { compliance: profile?.compliance, pr: true, before: report.before })
   appendFileSync(env.GITHUB_STEP_SUMMARY!, `${body}\n`)
 
   const repo = env.GITHUB_REPOSITORY
@@ -38,6 +38,7 @@ async function run() {
     })
     if (!response.ok) throw Error(`Could not post PR comment (HTTP ${response.status}). Check pull-requests: write.`)
   }
+  if (report.parseError) throw Error(report.parseError)
   if (env.BOREA_GOVERNANCE_URL) {
     if (!repo) throw Error('GITHUB_REPOSITORY is required to push a governance scan.')
     await pushScan(env.BOREA_GOVERNANCE_URL, repo, report, env.BOREA_GOVERNANCE_TOKEN || undefined)

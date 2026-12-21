@@ -59,13 +59,18 @@ export function classifyFile(file: string, content: string, { direct = false } =
   if (mcpConfig || toolsJson || mcpFilename) add('MCPGuard', 'mcp')
   const linkedIndex = /\.(?:txt|md)$/.test(name) && /^#[ \t]+\S/m.test(content) &&
     /^>[ \t]+\S/m.test(content) && /^[-*][ \t]+\[[^\]\r\n]+\]\(https?:\/\/[^)\r\n]+\)/m.test(content)
-  const agentDoc = /^(?:readme\.md|agents\.md|claude\.md|\.cursorrules)$/.test(name) ||
+  const instructions = /^(?:agents\.md|claude\.md|\.cursorrules)$/.test(name) ||
     /(?:^|\/)(?:\.cursor\/rules\/[^/]+\.mdc|\.github\/copilot-instructions\.md)$/.test(path)
+  const skillBundle = /(?:^|\/)skills\//.test(path) &&
+    (/\.(?:md|[cm]?[jt]sx?|py|sh|bash|zsh|fish|ps1|cmd|bat|rb|pl)$/.test(name) || content.startsWith('#!'))
+  const skillManifest = json && (/(?:^|\.)skills?\.json$/.test(name) || name === 'package.json' &&
+    (/"(?:agent[-_]?)?skills?"\s*:/i.test(content) || /["/](?:skill\.md["?#]|skills\/)/i.test(content)))
   const localeFile = /(?:^|\/)(?:i18n|locales?|translations?|messages)(?:\/|$)/.test(path)
-  if (agentDoc) add('LLMGate', 'agent-doc')
+  if (instructions || name === 'readme.md') add('LLMGate', 'agent-doc')
   else if ((direct || !localeFile) && (name.endsWith('.prompt') || (!linkedIndex && /(?:prompt|agent|llm)/.test(name) && /\.(?:json|ya?ml|txt|md)$/.test(name)) ||
       ((json || yaml) && (mcpConfig || mcpFilename || toolsJson || /(?:^|[\s{,])["']?(?:system_prompt|systemPrompt|mcpServers)["']?\s*:/m.test(content) ||
         (/^[ \t]*tools\s*:/m.test(content) && /^[ \t]*inputSchema\s*:/m.test(content)))))) add('LLMGate', 'llm')
+  if (instructions || name === 'skill.md' || skillBundle || skillManifest) add('SkillGuard', 'skill')
   if (nginx) add('NginxSec', 'nginx')
   const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|testdata|specs?|e2e)(?:\/|$)|(?:[._-](?:test|spec)\.|^test_)|_test\.go$/.test(path)
   const uiComponent = /\.[jt]sx$/.test(name)

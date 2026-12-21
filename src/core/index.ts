@@ -5,12 +5,14 @@ import { complianceForRule } from './compliance.ts'
 import { classifyFile, portablePath } from './classify.ts'
 import { engineInfo, engineUrl } from './engines.ts'
 import { isSuppressed, severities } from './types.ts'
-import type { AdapterContext, EngineName, Finding, FixResult, RawFinding, ScanOptions, ScanResult, Severity, Threshold } from './types.ts'
-import { unifiedDiff } from './unified-diff.ts'
+import type { Coverage, EngineName, Finding, RawFinding, ScanOptions, ScanResult, Severity, Threshold } from './types.ts'
+import { coverageOf } from './coverage.ts'
 import { findWaiver } from './waivers.ts'
 
 export { explainRule, listRules } from './catalog.ts'
 export { classifyFile } from './classify.ts'
+export { fixContent } from './autofix.ts'
+export { buildAiBom, formatAiBomText } from './aibom.ts'
 export { complianceFrameworks, complianceForRule, parseComplianceFrameworks } from './compliance.ts'
 export type { ComplianceFramework, ComplianceControls } from './compliance.ts'
 export { summarizeCompliance } from './compliance-summary.ts'
@@ -20,7 +22,7 @@ export { profiles, profileNames, parseProfile } from './profiles.ts'
 export { formatReport, reportFormats } from './formatters.ts'
 export type { FormatOptions, ReportFormat } from './formatters.ts'
 export { isSuppressed, severities } from './types.ts'
-export type { Category, EngineName, Finding, FixResult, RuleInfo, ScanOptions, ScanResult, Severity, Threshold } from './types.ts'
+export type { Category, Coverage, EngineName, Finding, FileFix, FixRecord, FixResult, FixSpan, FixStatus, RuleInfo, ScanOptions, ScanResult, Severity, Threshold } from './types.ts'
 export { VERSION } from './version.ts'
 
 const encoder = new TextEncoder()
@@ -61,7 +63,7 @@ function normalize(engine: EngineName, file: string, raw: RawFinding, lines: rea
   }
 }
 
-export function summarize(findings: readonly Finding[]): ScanResult {
+export function summarize(findings: readonly Finding[], coverage: Coverage = coverageOf(0, 0, [], [], ['Scan scope not recorded'])): ScanResult {
   const summary = { total: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 }
   let suppressedCount = 0
   for (const finding of findings) {
@@ -71,7 +73,7 @@ export function summarize(findings: readonly Finding[]): ScanResult {
       summary[finding.severity]++
     }
   }
-  return { summary, findings: [...findings], suppressedCount }
+  return { summary, findings: [...findings], suppressedCount, coverage }
 }
 
 export function parseThreshold(value: string): Threshold {
@@ -125,91 +127,59 @@ function applyPolicy(findings: readonly Finding[], lines: readonly string[], opt
 export function scanContent(filePath: string, content: string, options: ScanOptions = {}): ScanResult {
   const file = portablePath(filePath)
   const direct = options.direct ?? true
-  const routes = classifyFile(file, content, { direct }).filter(({ engine }) =>
-    (!options.only || options.only.includes(engine)) && !options.exclude?.includes(engine))
+  const routes = classifyFile(file, content, { direct })
+  const checkedEngines: EngineName[] = []
+  const skipped: EngineName[] = []
+  const reasons: string[] = []
+  function coverage() {
+    if (options.disableRules?.length) reasons.push('Rules disabled by policy')
+    return coverageOf(checkedEngines.length ? 1 : 0, checkedEngines.length ? 0 : 1, checkedEngines, skipped, reasons)
+  }
   const json = file.toLowerCase().endsWith('.json')
   const yaml = /\.ya?ml$/i.test(file)
   // The native parser is a syntax check only. Its diagnostics may contain credentials.
   if (json && (direct || routes.length)) {
     try { JSON.parse(content.replace(/^\uFEFF/, '')) }
-    catch { return { ...summarize([]), ...(direct && { parseError: `Invalid JSON: ${file}` }) } }
+    catch {
+      reasons.push('Invalid JSON')
+      for (const { engine } of routes) skipped.push(engine)
+      return { ...summarize([], coverage()), ...(direct && { parseError: `Invalid JSON: ${file}` }) }
+    }
   }
-  if (!routes.length) return summarize([])
+  if (!routes.length) {
+    reasons.push('No applicable engine')
+    return summarize([], coverage())
+  }
   const raw: Finding[] = []
-  const checkedEngines: EngineName[] = []
   let parseError: string | undefined
   let lines: string[] | undefined
   for (const { engine, kind } of routes) {
+    if ((options.only && !options.only.includes(engine)) || options.exclude?.includes(engine)) {
+      skipped.push(engine)
+      reasons.push('Engine excluded by profile or policy')
+      continue
+    }
+    if (engine === 'SpecDiff' || engine === 'ProtoDiff') {
+      skipped.push(engine)
+      reasons.push('Contract comparison requires two versions')
+      continue
+    }
     try {
       const findings = adapters[engine].scan({ file, content, kind, options, now: options.now })
-      // A lone contract cannot be checked for compatibility.
-      if (engine !== 'SpecDiff' && engine !== 'ProtoDiff') checkedEngines.push(engine)
       if (findings.length) {
         lines ??= content.split(/\r?\n/)
         for (const finding of findings) raw.push(normalize(engine, file, finding, lines))
       }
+      checkedEngines.push(engine)
     } catch {
+      skipped.push(engine)
+      reasons.push(`Could not scan input with ${engine}`)
       if (direct && (json || yaml)) parseError = `Could not parse ${json ? 'JSON' : 'YAML'} for ${engine}: ${file}`
     }
   }
-  return { ...summarize(lines ? applyPolicy(raw, lines, options) : []),
+  return { ...summarize(lines ? applyPolicy(raw, lines, options) : [], coverage()),
     ...(checkedEngines.length && { checkedEngines }), ...(options.disableRules?.length && { disabledRules: options.disableRules }),
     ...(parseError && { parseError }) }
-}
-
-function counts(findings: readonly Finding[], keyOf: (finding: Finding) => string | undefined): Map<string, number> {
-  const result = new Map<string, number>()
-  for (const finding of findings) {
-    const key = keyOf(finding)
-    if (key !== undefined) result.set(key, (result.get(key) ?? 0) + 1)
-  }
-  return result
-}
-
-const ruleKey = (f: Finding) => `${f.engine}/${f.ruleId}`
-const suppressionKey = (f: Finding) => f.suppressed && JSON.stringify([f.fingerprint, f.suppressed])
-
-export function fixContent(filePath: string, content: string, options: ScanOptions = {}): FixResult {
-  const file = portablePath(filePath)
-  let fixed = content
-  const applied = new Set<string>()
-  const direct = options.direct ?? true
-  const full: ScanOptions = { direct: true, now: options.now ?? new Date(), sriAssets: options.sriAssets, sriAllowedHosts: options.sriAllowedHosts,
-    envContract: options.envContract, licenseMetadata: options.licenseMetadata, baseline: options.baseline }
-  const policy = { ...options, now: full.now }
-  const { disabled } = selection(options)
-  for (const { engine, kind } of classifyFile(file, content, { direct })) {
-    const adapter = adapters[engine]
-    if (!adapter.fix || (options.only && !options.only.includes(engine)) || options.exclude?.includes(engine)) continue
-    const before = scanContent(file, fixed, policy)
-    const active = before.findings.filter(f => f.engine === engine && !f.suppressed && f.ruleId !== 'BOREA_EXPIRED_WAIVER')
-    if (before.parseError || !active.length) continue
-    const context: AdapterContext = { file, content: fixed, kind, options: policy, now: full.now }
-    let next: string | undefined
-    try { next = adapter.fix(context, active) } catch { continue }
-    if (!next?.trim() || next === fixed) continue
-    const oldReport = scanContent(file, fixed, full), newReport = scanContent(file, next, full)
-    if (oldReport.parseError || newReport.parseError) continue
-    const oldCounts = counts(oldReport.findings, ruleKey), newCounts = counts(newReport.findings, ruleKey)
-    if ([...newCounts].some(([key, count]) => count > (oldCounts.get(key) ?? 0))) continue
-    // One edit may clear the same concern in two engines (for example an
-    // invisible character in an MCP prompt). Policy decisions themselves
-    // must survive, including any new waiver that would otherwise be created.
-    const protectedKey = (f: Finding) => suppressionKey(f) ??
-      (disabled.has(f.ruleId.toUpperCase()) || disabled.has(ruleKey(f).toUpperCase()) ? f.fingerprint : undefined)
-    const oldProtected = counts(oldReport.findings, protectedKey)
-    const newProtected = counts(newReport.findings, protectedKey)
-    if (oldProtected.size !== newProtected.size ||
-        [...oldProtected].some(([key, count]) => count !== newProtected.get(key))) continue
-    const improved = new Set(active.filter(f => {
-      const key = ruleKey(f)
-      return (newCounts.get(key) ?? 0) < (oldCounts.get(key) ?? 0)
-    }).map(f => f.ruleId))
-    if (!improved.size) continue
-    fixed = next
-    for (const id of improved) applied.add(id)
-  }
-  return { changed: fixed !== content, fixed, appliedRules: [...applied], diff: unifiedDiff(file, content, fixed) }
 }
 
 export interface DiffResult extends ScanResult {
@@ -223,6 +193,9 @@ export function diffSpecs(oldPath: string, oldContent: string, newPath: string, 
   const lines = newContent.split(/\r?\n/)
   const checked = !options.exclude?.includes(result.engine) && (!options.only || options.only.includes(result.engine))
   const findings = checked ? result.findings.map(raw => normalize(result.engine, file, raw, lines)) : []
-  return { ...summarize(applyPolicy(findings, lines, options)), engine: result.engine, changes: result.changes,
+  const coverage = checked
+    ? coverageOf(2, 0, [result.engine], [], options.disableRules?.length ? ['Rules disabled by policy'] : [])
+    : coverageOf(0, 2, [], [result.engine], ['Engine excluded by profile or policy'])
+  return { ...summarize(applyPolicy(findings, lines, options), coverage), engine: result.engine, changes: result.changes,
     ...(checked && { checkedEngines: [result.engine] }), ...(options.disableRules?.length && { disabledRules: options.disableRules }) }
 }

@@ -1,3 +1,4 @@
+import { buildAiBom } from './aibom.ts'
 import { adapters, explainRule, listRules } from './catalog.ts'
 import { complianceFrameworks, complianceTags, controlNames, selectCompliance } from './compliance.ts'
 import type { ComplianceFramework } from './compliance.ts'
@@ -6,11 +7,13 @@ import { isSuppressed, severities } from './types.ts'
 import type { Finding, RuleInfo, ScanResult, Severity } from './types.ts'
 import { VERSION } from './version.ts'
 
-export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid'] as const
+export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid', 'aibom'] as const
 export type ReportFormat = typeof reportFormats[number]
 
 export interface FormatOptions {
   sources?: ReadonlyMap<string, string>
+  before?: ReadonlyMap<string, ScanResult | 'added' | 'unknown'>
+  pr?: boolean
   color?: boolean
   baseUrl?: string
   context?: string
@@ -65,6 +68,17 @@ const safeSourceLines = [
 ]
 const sensitiveEngines: Partial<Record<Finding['engine'], true>> = { EnvGuard: true, CertLint: true, JWTLint: true, PlanBrake: true }
 
+/** Terminal previews must not dump unrelated credentials in diff context or serialized manifests. */
+export function formatPatchPreview(diff: string): string {
+  return diff.split('\n').map((row, index) => {
+    if (index < 3 || !row || row.startsWith('\\')) return oneLine(row)
+    const source = row.slice(1)
+    if (safeSourceLines.some(pattern => pattern.test(source)) ||
+        /^\s*(?:[{}]|server\s*\{|(?:persist-credentials:\s*false|timeout-minutes:\s*\d+|USER (?:node|[0-9]+)))\s*$/.test(source)) return oneLine(row)
+    return `${row[0]}[source omitted]`
+  }).join('\n')
+}
+
 function frame(finding: Finding, raw: string): string[] {
   const hidden = sensitiveEngines[finding.engine] || !safeSourceLines.some(pattern => pattern.test(raw))
   const line = hidden ? '[source omitted]' : oneLine(raw.replace(/\t/g, '    '))
@@ -102,6 +116,7 @@ function text(result: ScanResult, options: FormatOptions): string {
     if (tags.length) out.push(`  = controls: ${tags.join(', ')}`)
     out.push('')
   }
+  if (result.coverage.status !== 'complete') out.push(`Coverage: ${result.coverage.status} (${result.coverage.reasons.join('; ')})`)
   out.push(summaryText(result))
   return out.join('\n')
 }
@@ -172,15 +187,27 @@ function sarif(result: ScanResult, options: FormatOptions): string {
         toolExecutionNotifications: [{ level: 'error', message: { text: result.parseError } }],
       }) }],
       results,
-      properties: { summary: result.summary, suppressedCount: result.suppressedCount, context: options.context },
+      properties: { summary: result.summary, suppressedCount: result.suppressedCount, coverage: result.coverage, context: options.context },
     }],
   }, null, 2)
 }
 
 function markdown(result: ScanResult, options: FormatOptions): string {
-  const out = [`## ${toolName}`, '', summaryText(result)]
+  const { status, scannedFiles, skippedFiles, enginesRun, skippedEngines, reasons } = result.coverage
+  const out = [`## ${toolName} · Trust-Change Review`, '',
+    `**Coverage: ${status}** · ${enginesRun.length} engines · ${scannedFiles} files scanned · ${skippedFiles} files skipped`, '',
+    `Engines run: ${enginesRun.join(', ') || 'none'}. Skipped: ${skippedEngines.join(', ') || 'none'}.`]
+  if (reasons.length) out.push('', `**Coverage limits:** ${reasons.map(md).join('; ')}`)
+  out.push('', summaryText(result))
   if (options.context) out.push('', md(options.context))
   if (result.parseError) out.push('', `**Scan error:** ${md(result.parseError)}`)
+  const priorCounts = new Map<string, number>()
+  const key = (f: Pick<Finding, 'file' | 'engine' | 'ruleId'>) => `${f.file}\0${f.engine}/${f.ruleId}`
+  for (const prior of options.before?.values() ?? []) {
+    if (typeof prior === 'string') continue
+    for (const f of prior.findings) if (!isSuppressed(f)) priorCounts.set(key(f), (priorCounts.get(key(f)) ?? 0) + 1)
+  }
+  const fixes = new Map(result.fixes?.map(f => [key(f), f]))
   const bySeverity = new Map<Severity, Finding[]>()
   const engines = new Map<string, number>()
   for (const finding of result.findings) {
@@ -194,12 +221,35 @@ function markdown(result: ScanResult, options: FormatOptions): string {
     const findings = bySeverity.get(severity)
     if (!findings) continue
     const controls = options.compliance ? ' Compliance controls |' : ''
-    out.push('', `### ${severity[0]!.toUpperCase()}${severity.slice(1)}`, '', `| Location | Engine / rule | Finding | Fix |${controls}`,
+    out.push('', `### ${severity[0]!.toUpperCase()}${severity.slice(1)}`, '', `| Before | After | Evidence | Proposed Safe Patch |${controls}`,
       `| --- | --- | --- | --- |${controls ? ' --- |' : ''}`)
     for (const finding of findings) {
       const tags = controls ? ` ${complianceTags(finding.compliance, options.compliance).map(tag => `\`${tag}\``).join(', ')} |` : ''
-      out.push(`| ${md(location(finding))} | ${md(`${finding.engine}/${finding.ruleId}`)} | ${md(finding.message)} | ${md(finding.fix)} |${tags}`)
+      const prior = options.before?.get(finding.file)
+      const id = key(finding)
+      const count = priorCounts.get(id) ?? 0
+      const before = prior === 'added' ? 'New file' : !prior || prior === 'unknown' ? 'Not compared'
+        : count ? 'Already flagged' : prior.coverage.enginesRun.includes(finding.engine) ? 'Not flagged' : 'Not checked'
+      if (count) priorCounts.set(id, count - 1)
+      const fix = fixes.get(id)
+      const verified = fix && (fix.status !== 'verified' || fix.resolvedLines.includes(finding.line))
+        ? ` **[${fix.status}${fix.applied ? ', applied' : ', preview'}]**`
+        : adapters[finding.engine].fixRules?.includes(finding.ruleId) ? ' **[needs-review]**' : ' (manual)'
+      // PR comments are public: do not interpolate source values, waiver reasons or raw patches.
+      const rule = options.pr ? explainRule(finding.ruleId, finding.engine) : undefined
+      const change = options.pr ? rule?.title ?? 'Review required' : finding.message
+      const patch = options.pr ? rule?.fix ?? 'Review the diagnostic locally.' : finding.fix
+      out.push(`| ${before} | ${md(change)} | ${md(location(finding))} · ${md(finding.engine)}/${md(finding.ruleId)} | ${md(patch)}${verified} |${tags}`)
     }
+  }
+  if (!engines.size) out.push('', status === 'complete' ? 'No active findings.' : 'No active findings in checked scope. Unchecked inputs remain unverified.')
+  for (const [id, count] of priorCounts) {
+    if (!count) continue
+    const [file, rule] = id.split('\0')
+    out.push('', `**Before:** ${count} more active ${md(rule)} in ${md(file)}. **After:** not reported in this scan; confirm the change and any waivers.`)
+  }
+  for (const fix of fixes.values()) {
+    if (fix.applied) out.push('', `**Patch [${fix.status}]** ${md(fix.file)} · ${md(fix.fixId)}`)
   }
   if (engines.size) {
     out.push('', '### By engine', '', '| Engine | Active findings |', '| --- | ---: |')
@@ -395,7 +445,8 @@ function agent(result: ScanResult, options: FormatOptions): string {
       autofixable: adapters[engine].fixRules?.includes(ruleId) ?? false,
     })
   }
-  return JSON.stringify({ version: VERSION, status: result.summary.total || result.parseError ? 'fail' : 'pass', summary: result.summary, actions })
+  return JSON.stringify({ version: VERSION, status: result.summary.total || result.parseError ? 'fail' : 'pass',
+    summary: result.summary, coverage: result.coverage, fixes: result.fixes ?? [], actions })
 }
 
 export const ruleCatalogFormats: readonly ReportFormat[] = ['text', 'json', 'sarif', 'markdown', 'agent']
@@ -429,8 +480,13 @@ export function formatRuleCatalog(rules: readonly RuleInfo[], format: ReportForm
 export function formatReport(result: ScanResult, format: ReportFormat = 'text', options: FormatOptions = {}): string {
   switch (format) {
     case 'text': return text(result, options)
+    case 'aibom': {
+      if (!options.sources) throw Error('AI-BOM requires inventory sources.')
+      return JSON.stringify(buildAiBom(options.sources, result.coverage), null, 2)
+    }
     case 'json': return JSON.stringify({
       version: VERSION, summary: result.summary, suppressedCount: result.suppressedCount, parseError: result.parseError,
+      coverage: result.coverage, fixes: result.fixes,
       findings: options.compliance ? result.findings.map(finding => ({ ...finding, compliance: selectCompliance(finding.compliance, options.compliance!) })) : result.findings,
       ...(options.compliance && { compliance: summarizeCompliance(result, options.compliance) }),
       ...('changes' in result && 'engine' in result && { engine: result.engine, changes: result.changes }),

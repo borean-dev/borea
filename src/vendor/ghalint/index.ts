@@ -4,7 +4,7 @@ import { artifactConsumers, ArtifactChecks } from './artifacts.ts'
 export type { Severity }
 export { parseWorkflow, rules, levels }
 export type Finding = { rule: RuleId; severity: Severity; line: number; title: string; scenario: string; fix: string }
-export type Policy = { allowlistedActions?: string[]; waivers?: {rule: RuleId; reason: string}[]; pins?: Record<string,string> }
+export type Policy = { allowlistedActions?: string[]; waivers?: {rule: RuleId; reason: string}[]; pins?: Record<string,string>; lockedActions?: ReadonlySet<string> }
 export type Report = { file: string; findings: Finding[]; hardened: string; notes: string[]; unresolved: string[] }
 const pins: Record<string,string> = {
   'actions/checkout@v4':checkout, 'actions/download-artifact@v4':download,
@@ -98,10 +98,10 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
   const root = parseWorkflow(source), on = get(root,'on')
   const triggers = new Set(on?.value instanceof Map ? on.value.keys() : values(on))
   const findings: Finding[] = [], notes = new Set<string>(), unresolved = new Set<string>()
-  function flag(rule: RuleId, node: Node, offset = 0, column = 0) {
+  function flag(rule: RuleId, node: Node, offset = 0, column = 0, message?: string) {
     if (policy.waivers?.some(w => w.rule === rule)) return false
     const [severity,title,scenario,fix] = rules[rule]
-    findings.push({ rule,severity,title,scenario,fix,line:sourceLine(node,offset,column) })
+    findings.push({ rule,severity,title,scenario:message ?? scenario,fix,line:sourceLine(node,offset,column) })
     return true
   }
   function inspectScope(n: Node) {
@@ -163,7 +163,11 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
         const persist = get(opts,'persist-credentials')
         if (!/^false$/i.test(text(persist)) && flag('GA010',persist || uses)) set(ensure(step,'with'),'persist-credentials',scalar('false'))
       }
-      if (uses && !/^(?:\.\/|docker:\/\/)/.test(action) && !/@[a-f\d]{40}$/i.test(action) && !policy.allowlistedActions?.some(a => a === action || a === name) && flag('GA003',uses)) {
+      if (uses && !/^(?:\.\/|docker:\/\/)/.test(action) && !/@[a-f\d]{40}$/i.test(action) &&
+          (reusable || !policy.lockedActions?.has(action)) && !policy.allowlistedActions?.some(a => a === action || a === name) &&
+          flag('GA003',uses,0,0,reusable
+            ? 'GitHub Actions lockfiles do not lock reusable workflows (jobs.<job_id>.uses). Moving a tag or branch can change the code that runs with your job token.'
+            : undefined)) {
         const sha = policy.pins?.[action]
         const pin = sha && /^[a-f\d]{40}$/i.test(sha) ? action.split('@')[0]+'@'+sha : Object.hasOwn(pins,action) ? pins[action] : undefined
         if (pin) uses.value = pin

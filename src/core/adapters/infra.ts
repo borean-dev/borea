@@ -24,6 +24,7 @@ import { effectivePolicyTypes } from '../../vendor/netpolsim/reachability.ts'
 import { analyze as analyzeDDL } from '../../vendor/ddlwatch/index.ts'
 import { statements as sqlStatements } from '../../vendor/ddlwatch/lexer.ts'
 import { rules as ddlRules } from '../../vendor/ddlwatch/rules.ts'
+import { lockedActions } from '../actions-lock.ts'
 import type { Adapter, AdapterContext, EngineName, Finding, RawFinding } from '../types.ts'
 import { rulesFor } from './shared.ts'
 
@@ -49,17 +50,23 @@ function editLines(content: string) {
   }
 }
 
-function scanWorkflow({ content, file }: AdapterContext): RawFinding[] {
-  return gha.audit(content, file).findings.map(({ rule, line, severity, title, scenario, fix }) => ({
+function auditWorkflow({ content, file, options }: AdapterContext) {
+  const locked = lockedActions(file, options.actionsLock)
+  return gha.audit(content, file, locked && { lockedActions: locked })
+}
+
+function scanWorkflow(context: AdapterContext): RawFinding[] {
+  return auditWorkflow(context).findings.map(({ rule, line, severity, title, scenario, fix }) => ({
     ruleId: rule, line, severity, title, message: scenario, fix,
   }))
 }
 
-function fixWorkflow({ content, file }: AdapterContext, active: readonly Finding[]) {
+function fixWorkflow(context: AdapterContext, active: readonly Finding[]) {
+  const { content } = context
   const original = gha.parseWorkflow(content)
   // Rewriting an anchor's source can also affect unrelated aliases.
   if (hasYamlAliases(original)) return
-  const hardened = gha.parseWorkflow(gha.audit(content, file).hardened)
+  const hardened = gha.parseWorkflow(auditWorkflow(context).hardened)
   const isActive = activeAt(active)
   const lines = editLines(content)
   for (const [id, job] of entries(get(original, 'jobs'))) {
@@ -515,10 +522,13 @@ function fixDDL({ content, file, now }: AdapterContext, active: readonly Finding
 
 export const infraAdapters = {
   GHALint: {
-    rules: rulesFor('GHALint', Object.entries(gha.rules).map(([id, [severity, title, summary, fix]]) => ({ id, severity, title, summary, fix }))),
+    rules: rulesFor('GHALint', Object.entries(gha.rules).map(([id, [severity, title, summary, fix]]) => ({
+      id, severity, title, summary,
+      fix: id === 'GA003' ? `${fix} GitHub Actions lockfiles do not lock reusable workflows.` : fix,
+    }))),
     scan: scanWorkflow,
     fix: fixWorkflow,
-    fixRules: ['GA003', 'GA010'],
+    fixRules: ['GA003', 'GA010', 'GA011'],
   },
   SGBrake: {
     rules: rulesFor('SGBrake', sg.rules.map(rule => {
@@ -561,7 +571,7 @@ export const infraAdapters = {
     }))),
     scan: scanKube,
     fix: fixKube,
-    fixRules: ['KG001', 'KG003'],
+    fixRules: ['KG001', 'KG003', 'KG012'],
   },
   RBACLint: {
     rules: rulesFor('RBACLint', rbac.rules.map(({ id, title, severity, fix, path, slug }) => ({

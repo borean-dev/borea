@@ -28,7 +28,7 @@ export function loadBaseline(file: string, optional = false): ReadonlySet<string
   return new Set(data.fingerprints.map(value => value.toLowerCase()))
 }
 
-export function writeFileAtomically(file: string, contents: string, mode: number): void {
+export function writeFileAtomically(file: string, contents: string, mode: number, verifyOriginal?: () => void): void {
   const parent = dirname(file)
   if (realpathSync(parent) !== parent) throw new Error('Output path contains a symlink.')
   const previous = lstatSync(file, { throwIfNoEntry: false })
@@ -41,6 +41,7 @@ export function writeFileAtomically(file: string, contents: string, mode: number
       writeFileSync(fd, contents, 'utf8')
       fchmodSync(fd, mode)
     } finally { closeSync(fd) }
+    verifyOriginal?.()
     renameSync(temporary, file)
   } finally { rmSync(directory, { recursive: true, force: true }) }
 }

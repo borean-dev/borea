@@ -6,6 +6,7 @@ import { Readable, Writable } from 'node:stream'
 import { checkDomain, normalizeDomain, publicAddresses } from '../src/check-domain.ts'
 import { generateMcpLock } from '../src/mcp-lock.ts'
 import { runMcp } from '../src/mcp.ts'
+import { VERSION } from '../src/core/version.ts'
 
 const init = {
   jsonrpc: '2.0', id: 'init', method: 'initialize', params: {
@@ -80,7 +81,7 @@ test('MCP negotiates a session, lists all eight tools, scans, explains, fixes, a
     call('domain', 'borea_check_domain', { domain: 'localhost' }),
   ])
   expect(replies).toHaveLength(8)
-  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.3.0' } })
+  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: VERSION } })
   const tools = byId.get('tools')?.result?.tools
   expect(tools?.map(tool => tool.name).sort()).toEqual([
     'borea_check_domain', 'borea_diff_specs', 'borea_explain_rule', 'borea_fix_content', 'borea_list_rules', 'borea_mcp_lock_verify', 'borea_mcp_probe', 'borea_scan_content', 'borea_scan_path',

@@ -1,15 +1,25 @@
 diff --git a/src/vendor/ghalint/index.ts b/src/vendor/ghalint/index.ts
-index 6d9a783..abce0b0 100644
 --- a/src/vendor/ghalint/index.ts
 +++ b/src/vendor/ghalint/index.ts
-@@ -1,4 +1,4 @@
+@@ -1,10 +1,10 @@
 -import { parseWorkflow, stringify, get, entries, items, set, text, map, scalar, type Node } from './yaml.ts'
 +import { parseWorkflow, stringify, get, entries, items, set, text, map, scalar, sourceLine, type Node } from './yaml.ts'
  import { checkout, download, rules, levels, type RuleId, type Severity } from './rules.ts'
  import { artifactConsumers, ArtifactChecks } from './artifacts.ts'
  export type { Severity }
-@@ -101,13 +101,7 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
-   function flag(rule: RuleId, node: Node, offset = 0, column = 0) {
+ export { parseWorkflow, rules, levels }
+ export type Finding = { rule: RuleId; severity: Severity; line: number; title: string; scenario: string; fix: string }
+-export type Policy = { allowlistedActions?: string[]; waivers?: {rule: RuleId; reason: string}[]; pins?: Record<string,string> }
++export type Policy = { allowlistedActions?: string[]; waivers?: {rule: RuleId; reason: string}[]; pins?: Record<string,string>; lockedActions?: ReadonlySet<string> }
+ export type Report = { file: string; findings: Finding[]; hardened: string; notes: string[]; unresolved: string[] }
+ const pins: Record<string,string> = {
+   'actions/checkout@v4':checkout, 'actions/download-artifact@v4':download,
+@@ -98,16 +98,10 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
+   const root = parseWorkflow(source), on = get(root,'on')
+   const triggers = new Set(on?.value instanceof Map ? on.value.keys() : values(on))
+   const findings: Finding[] = [], notes = new Set<string>(), unresolved = new Set<string>()
+-  function flag(rule: RuleId, node: Node, offset = 0, column = 0) {
++  function flag(rule: RuleId, node: Node, offset = 0, column = 0, message?: string) {
      if (policy.waivers?.some(w => w.rule === rule)) return false
      const [severity,title,scenario,fix] = rules[rule]
 -    let line = node.lines?.[offset] ?? node.line + offset
@@ -19,12 +29,24 @@ index 6d9a783..abce0b0 100644
 -      line++
 -    }
 -    findings.push({ rule,severity,title,scenario,fix,line })
-+    findings.push({ rule,severity,title,scenario,fix,line:sourceLine(node,offset,column) })
++    findings.push({ rule,severity,title,scenario:message ?? scenario,fix,line:sourceLine(node,offset,column) })
      return true
    }
    function inspectScope(n: Node) {
+@@ -169,7 +163,11 @@ export function audit(source: string, file = '.github/workflows/workflow.yml', p
+         const persist = get(opts,'persist-credentials')
+         if (!/^false$/i.test(text(persist)) && flag('GA010',persist || uses)) set(ensure(step,'with'),'persist-credentials',scalar('false'))
+       }
+-      if (uses && !/^(?:\.\/|docker:\/\/)/.test(action) && !/@[a-f\d]{40}$/i.test(action) && !policy.allowlistedActions?.some(a => a === action || a === name) && flag('GA003',uses)) {
++      if (uses && !/^(?:\.\/|docker:\/\/)/.test(action) && !/@[a-f\d]{40}$/i.test(action) &&
++          (reusable || !policy.lockedActions?.has(action)) && !policy.allowlistedActions?.some(a => a === action || a === name) &&
++          flag('GA003',uses,0,0,reusable
++            ? 'GitHub Actions lockfiles do not lock reusable workflows (jobs.<job_id>.uses). Moving a tag or branch can change the code that runs with your job token.'
++            : undefined)) {
+         const sha = policy.pins?.[action]
+         const pin = sha && /^[a-f\d]{40}$/i.test(sha) ? action.split('@')[0]+'@'+sha : Object.hasOwn(pins,action) ? pins[action] : undefined
+         if (pin) uses.value = pin
 diff --git a/src/vendor/ghalint/yaml.ts b/src/vendor/ghalint/yaml.ts
-index 0deebda..6224cba 100644
 --- a/src/vendor/ghalint/yaml.ts
 +++ b/src/vendor/ghalint/yaml.ts
 @@ -1,5 +1,7 @@
@@ -143,7 +165,8 @@ index 0deebda..6224cba 100644
      rest = rest.slice(comma+1)
 @@ -119,6 +171,7 @@ function fold(content: string[], first: number): Node {
  }
- export function parseWorkflow(source: string): Node {
+-export function parseWorkflow(source: string): Node {
++export function parseDocument(source: string): Node {
    const lines = source.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
 +  const refs = new YamlReferences(fail, copyAlias)
    let i = 0
@@ -206,7 +229,7 @@ index 0deebda..6224cba 100644
          items(out).push(child)
        } else {
          const colon = scan(s, ':')
-@@ -212,7 +278,7 @@ export function parseWorkflow(source: string): Node {
+@@ -212,7 +278,13 @@ export function parseDocument(source: string): Node {
    if (peek()?.s === '---') i++
    const first = peek()
    if (!first) fail(1, 'empty workflow')
@@ -214,15 +237,13 @@ index 0deebda..6224cba 100644
 +  const root = /^[{&]/.test(first.s) ? readValue(first.s, ++i, first.indent, 0) : readBlock(first.indent, 0)
    if (peek()?.s === '...') i++
    if (peek()) fail(i+1, 'unexpected trailing content')
-   const jobs = get(root, 'jobs')
-@@ -223,6 +289,7 @@ export function parseWorkflow(source: string): Node {
-     if (steps && !Array.isArray(steps.value)) fail(steps.line, 'expected steps sequence')
-     for (const step of items(steps)) if (!(step.value instanceof Map)) fail(step.line, 'expected step mapping')
-   }
 +  refs.mark(root)
-   return root
- }
- 
++  return root
++}
++
++export function parseWorkflow(source: string): Node {
++  const root = parseDocument(source)
+   const jobs = get(root, 'jobs')
 diff --git a/src/vendor/kubegate/yaml.ts b/src/vendor/kubegate/yaml.ts
 index fa0417a..18940bc 100644
 --- a/src/vendor/kubegate/yaml.ts

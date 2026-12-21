@@ -4,7 +4,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { writeBaseline } from '../src/baseline.ts'
-import { inspectPaths, scanPaths, type RepositoryResult } from '../src/fs-scanner.ts'
+import { applyFix, inspectPaths, scanPaths, type RepositoryResult } from '../src/fs-scanner.ts'
+import { fixContent, formatReport } from '../src/core/index.ts'
 
 const riskyIndex = 'CREATE INDEX orders_idx ON orders (id);\n'
 const boundedIndex = `SET lock_timeout = '2s';\n${riskyIndex}`
@@ -237,6 +238,41 @@ test('multiple Git worktrees use distinct paths and baselines under one scan roo
   })
 })
 
+test('atomic write rejects a stale fix even with matching file metadata', () => {
+  repository(root => {
+    const source = 'server {\n  server_tokens on;\n}\n'
+    const file = put(root, 'nginx.conf', source)
+    const preview = fixContent('nginx.conf', source)
+    expect(preview.status).toBe('verified')
+    const edited = source.replace('  server_tokens', '\t server_tokens')
+    writeFileSync(file, edited)
+    expect(() => applyFix(file, statSync(file), preview.fixed, preview.sourceSha256)).toThrow('file changed')
+    expect(readFileSync(file, 'utf8')).toBe(edited)
+  })
+})
+
+test('coverage tracks successful, filtered, unreadable, malformed and absent inputs separately from findings', () => {
+  repository(root => {
+    expect(scanPaths([], { root }).coverage).toMatchObject({ status: 'skipped', scannedFiles: 0, skippedFiles: 0 })
+    put(root, 'AGENTS.md', 'Review changes locally.')
+    const clean = scanPaths([], { root })
+    expect(clean.coverage).toEqual({ status: 'complete', scannedFiles: 1, skippedFiles: 0,
+      enginesRun: ['LLMGate', 'SkillGuard'], skippedEngines: [], reasons: [] })
+    const excluded = scanPaths([], { root, exclude: ['LLMGate', 'SkillGuard'] })
+    expect(excluded.coverage).toMatchObject({ status: 'skipped', scannedFiles: 0, skippedFiles: 1, skippedEngines: ['LLMGate', 'SkillGuard'] })
+    put(root, 'mcp.json', '{')
+    put(root, 'binary', '\\0')
+    const partial = scanPaths([], { root, exclude: ['LLMGate'] })
+    expect(partial.coverage).toMatchObject({ status: 'partial', scannedFiles: 1, skippedFiles: 2,
+      enginesRun: ['SkillGuard'], skippedEngines: ['LLMGate', 'MCPGuard'] })
+    for (const format of ['json', 'agent'] as const) expect(JSON.parse(formatReport(partial, format)).coverage).toEqual(partial.coverage)
+    const markdown = formatReport(partial, 'markdown')
+    expect(markdown).toContain('Coverage: partial')
+    expect(markdown).toContain('Invalid JSON')
+    expect(formatReport(excluded, 'markdown')).toContain('Coverage: skipped')
+  })
+})
+
 test('dry-run leaves sources unchanged and real fixes rescan the same paths without changing permissions', () => {
   repository(root => {
     const ineffective = `SET LOCAL lock_timeout = '2s';\n${riskyIndex}RESET lock_timeout;\n`
@@ -245,7 +281,7 @@ test('dry-run leaves sources unchanged and real fixes rescan the same paths with
     chmodSync(file, 0o750)
     const options = { root, fix: true, captureSources: true }
     const preview = scanPaths(['migrations/orders.sql'], { ...options, dryRun: true })
-    expect(preview.fixes[0]?.appliedRules).toContain('DW009')
+    expect(preview.fixes[0]).toMatchObject({ ruleId: 'DW009', status: 'verified', applied: false })
     expect(preview.findings.some(f => f.ruleId === 'DW009')).toBe(true)
     expect(preview.sources?.get('migrations/orders.sql')).toBe(ineffective)
     expect(readFileSync(file, 'utf8')).toBe(ineffective)

@@ -110,7 +110,8 @@ jobs:
       const res = spawnSync('node', [cli, 'init', '--ci'], { cwd: dir, encoding: 'utf8' })
       expect(res.status).toBe(0)
       const wf = readFileSync(join(dir, '.github/workflows/borea.yml'), 'utf8')
-      expect(wf).toContain('borean-dev/borea@v2')
+      expect(wf).toMatch(/uses: borean-dev\/borea@[a-f0-9]{40}\s/)
+      expect(wf).not.toContain('borea-ignore')
       expect(wf).toContain('persist-credentials: false')
       expect(wf).toContain('timeout-minutes: 15')
       // Generated workflow itself passes GHALint with zero active findings
