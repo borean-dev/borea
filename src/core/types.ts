@@ -20,9 +20,34 @@ export interface RuleInfo {
   cwe?: string
 }
 
+export interface ImportedSubject {
+  target: string
+  name?: string
+  purl?: string
+  version?: string
+}
+
+export interface Provenance {
+  reportedBy: string[]
+  computedBy: string[]
+}
+
+export interface VexDisposition {
+  state: string
+  issuer?: string
+  justification?: string
+  applied: boolean
+}
+
 export interface Finding {
-  engine: EngineName
-  tool: EngineName
+  engine: EngineName | 'External'
+  tool: string
+  provenance?: Provenance
+  /** Original diagnostics behind a merged result, without source or scanner prose. */
+  observations?: Array<Provenance & { ruleId: string; severity: Severity; file: string; line: number; column?: number }>
+  subject?: ImportedSubject
+  aliases?: string[]
+  dispositions?: VexDisposition[]
   ruleId: string
   title: string
   file: string
@@ -73,6 +98,7 @@ export interface Coverage {
 
 export interface ScanResult {
   coverage: Coverage
+  inventory?: Array<ImportedSubject & { reportedBy: string[] }>
   fixes?: readonly FileFix[]
   findings: Finding[]
   summary: Record<Severity | 'total', number>

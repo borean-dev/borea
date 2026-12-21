@@ -21,6 +21,8 @@ export interface RepositoryOptions extends ScanOptions {
   dryRun?: boolean
   includeTests?: boolean
   captureSources?: boolean
+  /** Imported reports are evidence, not repository source files. */
+  importedPaths?: ReadonlySet<string>
   inventory?: boolean
   reviewBase?: string
   /** Restrict scans of untrusted trees to root without consulting Git or repository policy. */
@@ -137,7 +139,7 @@ function select(paths: readonly string[], options: RepositoryOptions, { root, re
   }
 
   function add(path: string, direct = false) {
-    if (selected.has(path)) return
+    if (selected.has(path) || options.importedPaths?.has(path)) return
     if (ignored(path) || directoryState(dirname(path)) !== 'safe') {
       if (!ignoredFiles.includes(basename(path))) coverage?.skip('File excluded by path policy or unsafe parent')
       return

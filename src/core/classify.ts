@@ -6,7 +6,7 @@ export const portablePath = (file: string): string => file.replaceAll('\\', '/')
 
 // Keep routing cheap: the adapters validate the actual YAML and SQL.
 const yamlKey = String.raw`(?:^[ \t]*|[{},][ \t]*)["']?`
-const yamlKind = new RegExp(`${yamlKey}kind["']?[ \\t]*:[ \\t]*["']?([\\w-]+)(?=[\\s"'#,}]|$)`, 'gm')
+const yamlKind = new RegExp(`${yamlKey}(?:-[ \\t]+["']?)?kind["']?[ \\t]*:[ \\t]*["']?([\\w-]+)(?=[\\s"'#,}]|$)`, 'gm')
 const yamlApi = new RegExp(`${yamlKey}apiVersion["']?[ \\t]*:`, 'm')
 const yamlJobs = new RegExp(`${yamlKey}jobs["']?[ \\t]*:`, 'm')
 const yamlOn = new RegExp(`${yamlKey}on["']?[ \\t]*:`, 'm')
@@ -38,6 +38,13 @@ export function classifyFile(file: string, content: string, { direct = false } =
   const results: Route[] = []
   const add = (engine: EngineName, kind: string) => results.push({ engine, kind })
 
+  // Embedded state may look like a standalone policy, token or config. Only dispatch
+  // a plan to engines that never quote its values, including in diagnostics.
+  if (json && /"resource_changes"\s*:/.test(content) && /"(?:terraform_version|format_version|after_unknown|after_sensitive)"\s*:/.test(content)) {
+    add('PlanBrake', 'plan')
+    if (secretCandidate(path, content)) add('SecretGuard', 'text')
+    return results
+  }
   if (workflow) add('GHALint', 'workflow')
   if ((tf && /\baws_(?:(?:default_)?security_group(?:_rule)?|vpc_security_group_(?:ingress|egress)_rule)\b/.test(content)) ||
       ((json || yaml) && /AWS::EC2::SecurityGroup(?:Ingress|Egress)?\b/.test(content))) add('SGBrake', tf ? 'terraform' : json ? 'cfn-json' : 'cfn-yaml')
@@ -46,9 +53,9 @@ export function classifyFile(file: string, content: string, { direct = false } =
   } else if (json && /"s3:/.test(content)) add('S3Guard', 's3-policy')
   if (json && /"Statement"\s*:/.test(content) && /"Effect"\s*:/.test(content)) add('IAMLeast', 'iam-json')
   else if (tf && /\b(?:aws_iam_(?:(?:role_|user_|group_)?policy|policy_document)|iam_policy_document)\b/.test(content)) add('IAMLeast', 'terraform')
-  if (json && /"resource_changes"\s*:/.test(content) && /"(?:terraform_version|format_version)"\s*:/.test(content)) add('PlanBrake', 'plan')
   if (/^dockerfile|\.dockerfile$/.test(name)) add('KubeGate', 'dockerfile')
   else if (workload) add('KubeGate', 'kube')
+  else if ((kubernetes || json && yamlApi.test(content)) && content.includes('kyverno.io/')) add('KubeGate', 'kyverno')
   if (kinds.some(kind => /^(?:(?:Cluster)?Role(?:Binding)?|ServiceAccount)$/.test(kind))) add('RBACLint', 'rbac')
   if (kinds.includes('NetworkPolicy')) add('NetPolSim', 'netpol')
   const sqlWithoutComments = sql && (content.includes('/*') || content.includes('--')) ? content.replace(sqlComment, ' ') : content

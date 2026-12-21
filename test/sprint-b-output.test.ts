@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { formatReport, reportFormats, scanContent } from '../src/core/index.ts'
+import { formatReport, listRules, reportFormats, scanContent } from '../src/core/index.ts'
 import { formatPatchPreview } from '../src/core/formatters.ts'
 
 const marker = 'a2Qf7nW6rP9vX3bZ1LYm8Uo4CBs5EKie'
@@ -41,7 +41,7 @@ test('compiled Bun CLI delivers a complete catalog to a pipe', async () => {
     expect(code).toBe(0)
     expect(err).toBe('')
     const catalog = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    expect(catalog).toHaveLength(415)
+    expect(catalog).toEqual(listRules())
     expect(new Set(catalog.map((rule: { engine: string }) => rule.engine)).size).toBe(29)
   } finally { rmSync(root, { recursive: true, force: true }) }
 }, 15000)

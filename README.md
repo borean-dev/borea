@@ -2,7 +2,7 @@
 
 Static security checks and one unified 9-tool MCP server for infrastructure, application config, and AI coding agents.
 
-Borea 2.5.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 415 rules across 29 engines with zero runtime npm dependencies. The [352-case Canonical + Evasion Buffs benchmark](bench/latest-results.json) reports 100% precision, 100% recall and 0% evasion on these fixtures.
+Borea 2.6.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 418 rules across 29 engines with zero runtime npm dependencies. The [360-case Canonical + Evasion Buffs benchmark](bench/latest-results.json) reports 100% precision, 100% recall and 0% evasion on these fixtures.
 
 - **Borea MCP Guide & Live Simulator:** [borean.dev/mcp](https://borean.dev/mcp/)
 - **Browser Workbench & Rule Reference:** [borean.dev/devsecops](https://borean.dev/devsecops/) · [Rule Catalog](https://borean.dev/devsecops/rules/) · [Benchmark](https://borean.dev/devsecops/benchmark/)
@@ -48,6 +48,7 @@ borea bench --buffs
 | Command | What it does |
 | --- | --- |
 | `borea scan [paths...]` | Scan files or directories, defaulting to the current directory. |
+| `borea import <files...>` | Review SARIF and CycloneDX JSON together. Use `scan --import <paths>` to include native checks. |
 | `borea fix [paths...]` | Apply verified edits. `--dry-run` previews a redacted diff without writing. |
 | `borea aibom [paths...]` | Export a CycloneDX 1.6 AI inventory. Use `--output bom.json` or `--format text`. |
 | `borea diff old.yaml new.yaml` | Compare OpenAPI 3.0/3.1 (JSON or YAML) or compare two `.proto` files. |
@@ -134,6 +135,22 @@ borea scan . --profile agent --compliance owasp-llm,mitre-atlas,avid --format av
 
 Choose `soc2`, `iso27001`, `hipaa`, `pci`, `owasp-llm`, `mitre-atlas`, `avid`, a comma-separated list, or `all`. The HTML report includes timestamped evidence, the checked engines for each control, and separate active and waived counts. PASS means no active findings for that control in the checked scope. These mappings support an audit; they do not attest to compliance or cover controls that Borea did not check. The AVID-style JSON report includes findings and their mapped OWASP LLM Top 10 (2025), MITRE ATLAS, AVID and CWE tags.
 
+## Review external reports
+
+```sh
+borea import results.sarif inventory.cdx.json vex.json --format json --fail-on high
+borea scan . --import results.sarif,inventory.cdx.json,vex.json --format markdown
+borea import results.sarif --push https://governance.borean.dev --repo example/service --oidc
+```
+
+Import accepts SARIF 2.1.0 and CycloneDX 1.4–1.6 SBOM/VEX JSON. Choose `text`, `json`, `sarif`, `markdown`, `html`, `agent` or `avid`. JSON includes the component inventory. A component alone is not a vulnerability. Import does not rerun the reporting tools or establish source coverage. Combined scans skip the report files as source inputs.
+
+The review keeps `provenance.reportedBy` separate from `computedBy`. Wrappers can declare the underlying scanner in SARIF `properties.computedBy`. Matching observations count once at the highest reported severity. Free-form scanner messages and source snippets are omitted. Advisory aliases are scoped to the package URL, installed version and target artifact. Supply matching targets and component references across reports; unknown targets are local to a report. Only import VEX from trusted issuers: Borea records the supplied identity, not a verified signature. A justified, attributed `not_affected` decision on a resolved package excludes it from the threshold without removing the finding. Conflicting decisions stay active.
+
+## Infrastructure checks in 2.6
+
+KubeGate flags legacy Kyverno `ClusterPolicy` and `Policy` resources (KG013) and weak CEL policy enforcement (KG014). **Migration:** update Dockerfile waivers, rule overrides and disabled rule lists from KG013 (remote downloads) to KG017 and KG014 (embedded credentials) to KG018. Review affected baselines. PlanBrake reports unresolved security attributes as `PB_UNKNOWN_ATTR` and marks coverage partial; review the resolved values before deployment.
+
 ## Governance sync
 
 ```sh
@@ -142,7 +159,9 @@ borea scan . --push https://governance.borean.dev --repo example/service --forma
 borea policy pull --url https://governance.borean.dev --output .borea.toml
 ```
 
-Set `BOREA_GOV_TOKEN` in the environment or pass `--token env:MY_TOKEN`. A push sends findings and scan metadata, not source frames or patches, to `/api/scans`. The `push` command prints the server response and then applies the local threshold. `scan --push` can infer the repository from `GITHUB_REPOSITORY` or the Git origin.
+Set `BOREA_GOV_TOKEN` in the environment or pass `--token env:MY_TOKEN`. A push sends findings and scan metadata, not source frames or patches, to `/api/scans`. `scan --push` and `import --push` can infer the repository from `GITHUB_REPOSITORY` or the Git origin.
+
+In GitHub Actions, grant the job `id-token: write` and use `--oidc` or `BOREA_GOV_OIDC=1` with `push`, `scan --push` or `import --push`. No static governance secret is needed. The ID token audience is the governance URL origin. The service at `/api/auth/oidc` must verify the JWT and bind its short-lived token to the repository, ref, SHA and run attempt. Redirects and failed exchanges stop the push.
 
 Pin the policy verification key separately from the bearer token with `borea policy pull --url https://governance.borean.dev --trust-key env:POLICY_KEY` or set `BOREA_POLICY_TRUST_KEY`. The server must send `X-Borea-Policy-Signature` containing a hex HMAC-SHA256 (optionally prefixed `sha256=`) over the exact response bytes or the exact UTF-8 TOML payload. A missing or mismatched signature exits 1 without replacing the policy. Without a pinned key, only the JSON envelope shape and TOML are validated.
 
@@ -225,7 +244,7 @@ jobs:
           upload-sarif: 'true'
 ```
 
-`changed-only: 'true'` uses the PR base commit, or `HEAD^` outside a PR; a ref can also be supplied. Other inputs include `profile`, `fail-on`, `only`, `exclude`, `baseline` and `config`. To send reports to governance, set `governance-url` and supply `governance-token` from a GitHub Actions secret. The Action writes annotations and a job summary, and exposes `findings-count` and `sarif-file` before applying the threshold. Posting comments skips fork PRs; remove `pull-requests: write` when comments are off. SARIF upload requires code scanning and `security-events: write`; remove that permission if upload is off.
+`changed-only: 'true'` uses the PR base commit, or `HEAD^` outside a PR; a ref can also be supplied. Other inputs include `profile`, `fail-on`, `only`, `exclude`, `baseline` and `config`. To send reports to governance, set `governance-url` and `governance-oidc: 'true'` with `id-token: write`, or supply `governance-token` from a GitHub Actions secret. The Action writes annotations and a job summary, and exposes `findings-count` and `sarif-file` before applying the threshold. Posting comments skips fork PRs; remove `pull-requests: write` when comments are off. SARIF upload requires code scanning and `security-events: write`; remove that permission if upload is off.
 
 ## Pre-commit
 
@@ -325,7 +344,7 @@ borea bench --format markdown
 borea bench --buffs --format json --output bench/latest-results.json
 ```
 
-The [published run](bench/latest-results.json) covers 116 vulnerable and 116 hardened canonical cases across all 29 engines, plus 120 Buffs cases (60 vulnerable, 60 hardened). Buffs include synthetic credentials in alternate formats, disguised skill instructions, encoded MCP text, YAML aliases and SQL comments. `--buffs` reports separate and combined precision, recall, evasion rate, false positive rate and timing. Each vulnerable case must report its declared rule IDs; any active finding from the designated engine on a hardened case counts as a false positive. The runner calls the portable scanner or contract diff and never executes the fixtures. It uses a fixed audit date for date-sensitive checks. Wall-clock timings vary by machine.
+The [published run](bench/latest-results.json) covers 118 vulnerable and 118 hardened canonical cases across all 29 engines, plus 124 Buffs cases (62 vulnerable, 62 hardened). Buffs include Kyverno policies, synthetic credentials in alternate formats, disguised skill instructions, encoded MCP text, YAML aliases and SQL comments. `--buffs` reports separate and combined precision, recall, evasion rate, false positive rate and timing. Each vulnerable case must report its declared rule IDs; any active finding from the designated engine on a hardened case counts as a false positive. The runner calls the portable scanner or contract diff and never executes the fixtures. It uses a fixed audit date for date-sensitive checks. Wall-clock timings vary by machine.
 
 ## Build and test
 

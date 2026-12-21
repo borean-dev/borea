@@ -53,7 +53,19 @@ function location(finding: Finding): string {
 
 function summaryText(result: ScanResult): string {
   const { summary, suppressedCount } = result
-  return `${summary.total} active (${severities.map(severity => `${summary[severity]} ${severity}`).join(', ')}), ${suppressedCount} suppressed`
+  const inventory = result.inventory ? `, ${result.inventory.length} imported components` : ''
+  return `${summary.total} active (${severities.map(severity => `${summary[severity]} ${severity}`).join(', ')}), ${suppressedCount} suppressed${inventory}`
+}
+
+function externalEvidence({ provenance, dispositions, subject, aliases }: Finding): string {
+  if (!provenance) return ''
+  const parts = [`Reported by ${provenance.reportedBy.join(', ')}`, `computed by ${provenance.computedBy.join(', ')}`]
+  if (subject) parts.push(`target: ${subject.target}`)
+  if (aliases) parts.push(`aliases: ${aliases.join(', ')}`)
+  for (const d of dispositions ?? []) {
+    parts.push(`VEX ${d.state} (${d.issuer || 'unknown issuer'}: ${d.justification || 'no justification'}; ${d.applied ? 'applied' : 'not applied'})`)
+  }
+  return parts.join('; ')
 }
 
 // Show only recognizable configuration syntax. Unrecognized values, literals and
@@ -94,11 +106,12 @@ function text(result: ScanResult, options: FormatOptions): string {
   if (options.context) out.push(oneLine(options.context), '')
   if (result.parseError) out.push(`error: ${oneLine(result.parseError)}`, '')
   for (const finding of result.findings) {
-    if (isSuppressed(finding)) continue
-    const tag = `[${finding.severity}]`
+    if (isSuppressed(finding) && !finding.dispositions) continue
+    const tag = `[${finding.severity}${isSuppressed(finding) ? ', suppressed' : ''}]`
     const display = options.color ? `\x1b[${colors[finding.severity]}m${tag}\x1b[0m` : tag
     out.push(`${display} ${oneLine(`${finding.title} (${finding.engine}/${finding.ruleId})`)}`, ` --> ${oneLine(location(finding))}`)
-    if (options.sources && !sensitiveEngines[finding.engine]) {
+    if (finding.provenance) out.push(`  = ${oneLine(externalEvidence(finding))}`)
+    else if (options.sources && !sensitiveEngines[finding.engine]) {
       let lines = sourceLines.get(finding.file)
       if (!lines) {
         const source = options.sources.get(finding.file)
@@ -149,7 +162,7 @@ function sarif(result: ScanResult, options: FormatOptions): string {
       ruleIndex = rules.length
       indices.set(id, ruleIndex)
       sarifCatalog ??= new Map(listRules().map(rule => [`${rule.engine}/${rule.id}`, rule]))
-      const info = sarifCatalog.get(id) ?? explainRule(finding.ruleId, finding.engine)
+      const info = finding.engine === 'External' ? undefined : sarifCatalog.get(id) ?? explainRule(finding.ruleId, finding.engine)
       const cwe = info?.cwe ?? finding.cwe
       rules.push({
         id,
@@ -171,9 +184,13 @@ function sarif(result: ScanResult, options: FormatOptions): string {
         region: { startLine: finding.line, startColumn: finding.column },
       } }],
       partialFingerprints: { boreaFingerprint: finding.fingerprint },
-      ...(options.compliance && { properties: { tags: complianceTags(finding.compliance, options.compliance) } }),
+      ...((options.compliance || finding.provenance) && { properties: {
+        ...(options.compliance && { tags: complianceTags(finding.compliance, options.compliance) }),
+        ...(finding.provenance && { originalRuleId: finding.ruleId, severity: finding.severity, provenance: finding.provenance,
+          subject: finding.subject, aliases: finding.aliases, dispositions: finding.dispositions, observations: finding.observations }),
+      } }),
       ...(finding.suppressed && isSuppressed(finding) && { suppressions: [{
-        kind: finding.suppressed.reason === 'baseline' ? 'external' : 'inSource',
+        kind: finding.provenance || finding.suppressed.reason === 'baseline' ? 'external' : 'inSource',
         status: 'accepted', justification: finding.suppressed.reason,
         properties: { expires: finding.suppressed.expires },
       }] }),
@@ -188,7 +205,7 @@ function sarif(result: ScanResult, options: FormatOptions): string {
         toolExecutionNotifications: [{ level: 'error', message: { text: result.parseError } }],
       }) }],
       results,
-      properties: { summary: result.summary, suppressedCount: result.suppressedCount, coverage: result.coverage, context: options.context },
+      properties: { summary: result.summary, suppressedCount: result.suppressedCount, coverage: result.coverage, inventory: result.inventory, context: options.context },
     }],
   }, null, 2)
 }
@@ -212,7 +229,10 @@ function markdown(result: ScanResult, options: FormatOptions): string {
   const bySeverity = new Map<Severity, Finding[]>()
   const engines = new Map<string, number>()
   for (const finding of result.findings) {
-    if (isSuppressed(finding)) continue
+    if (isSuppressed(finding)) {
+      if (finding.dispositions) out.push('', `**Suppressed:** ${md(finding.message)} ${md(externalEvidence(finding))}`)
+      continue
+    }
     const group = bySeverity.get(finding.severity)
     if (group) group.push(finding)
     else bySeverity.set(finding.severity, [finding])
@@ -230,17 +250,18 @@ function markdown(result: ScanResult, options: FormatOptions): string {
       const id = key(finding)
       const count = priorCounts.get(id) ?? 0
       const before = prior === 'added' ? 'New file' : !prior || prior === 'unknown' ? 'Not compared'
-        : count ? 'Already flagged' : prior.coverage.enginesRun.includes(finding.engine) ? 'Not flagged' : 'Not checked'
+        : count ? 'Already flagged' : finding.engine !== 'External' && prior.coverage.enginesRun.includes(finding.engine) ? 'Not flagged' : 'Not checked'
       if (count) priorCounts.set(id, count - 1)
       const fix = fixes.get(id)
       const verified = fix && (fix.status !== 'verified' || fix.resolvedLines.includes(finding.line))
         ? ` **[${fix.status}${fix.applied ? ', applied' : ', preview'}]**`
-        : adapters[finding.engine].fixRules?.includes(finding.ruleId) ? ' **[needs-review]**' : ' (manual)'
+        : finding.engine !== 'External' && adapters[finding.engine].fixRules?.includes(finding.ruleId) ? ' **[needs-review]**' : ' (manual)'
       // PR comments are public: do not interpolate source values, waiver reasons or raw patches.
-      const rule = options.pr ? explainRule(finding.ruleId, finding.engine) : undefined
+      const rule = options.pr && finding.engine !== 'External' ? explainRule(finding.ruleId, finding.engine) : undefined
       const change = options.pr ? rule?.title ?? 'Review required' : finding.message
       const patch = options.pr ? rule?.fix ?? 'Review the diagnostic locally.' : finding.fix
-      out.push(`| ${before} | ${md(change)} | ${md(location(finding))} · ${md(finding.engine)}/${md(finding.ruleId)} | ${md(patch)}${verified} |${tags}`)
+      const evidence = finding.provenance ? ` · ${md(externalEvidence(finding))}` : ''
+      out.push(`| ${before} | ${md(change)} | ${md(location(finding))} · ${md(finding.engine)}/${md(finding.ruleId)}${evidence} | ${md(patch)}${verified} |${tags}`)
     }
   }
   if (!engines.size) out.push('', status === 'complete' ? 'No active findings.' : 'No active findings in checked scope. Unchecked inputs remain unverified.')
@@ -300,7 +321,8 @@ h1,h2,p{margin:.25rem 0 .75rem}h1{font-size:clamp(1.75rem,5vw,3rem)}h2{font-size
   for (const finding of result.findings) {
     const waiver = finding.suppressed
     const note = waiver ? `<p class="detail"><strong>${waiver.expired ? 'Expired waiver' : 'Suppressed'}:</strong> ${markup(waiver.reason)}${waiver.expires ? ` (${waiver.expired ? 'expired' : 'expires'} ${markup(waiver.expires)})` : ''}</p>` : ''
-    out.push(`<article><p><span class="tag">${finding.severity}</span> · ${markup(`${finding.engine}/${finding.ruleId}`)}</p><h2>${markup(finding.title)}</h2><p><code>${markup(location(finding))}</code></p><p class="detail">${markup(finding.message)}</p><p class="detail"><strong>Fix:</strong> ${markup(finding.fix)}</p>${note}</article>`)
+    const evidence = finding.provenance ? `<p>${markup(externalEvidence(finding))}</p>` : ''
+    out.push(`<article><p><span class="tag">${finding.severity}</span> · ${markup(`${finding.engine}/${finding.ruleId}`)}</p><h2>${markup(finding.title)}</h2><p><code>${markup(location(finding))}</code></p><p class="detail">${markup(finding.message)}</p>${evidence}<p class="detail"><strong>Fix:</strong> ${markup(finding.fix)}</p>${note}</article>`)
   }
   out.push(`<footer><a href="${markup(docsUrl(options.baseUrl))}">Documentation</a></footer></main></body></html>`)
   return out.join('\n').replaceAll('\u2014', ' - ')
@@ -376,7 +398,7 @@ function avid(result: ScanResult, options: FormatOptions): string {
   const sep = new Set<string>()
   const cwes = new Set<string>()
   const findings = result.findings.map(finding => {
-    const rule = explainRule(finding.ruleId, finding.engine)
+    const rule = finding.engine === 'External' ? undefined : explainRule(finding.ruleId, finding.engine)
     const drift = isLiveMcpDrift(finding)
     // Only emit known classifications and catalog titles, not paths, probe
     // identities, raw diagnostics, fingerprints or suppression reasons.
@@ -390,7 +412,8 @@ function avid(result: ScanResult, options: FormatOptions): string {
     if (cwe && /^CWE-[1-9][0-9]{0,5}$/.test(cwe)) { cwes.add(cwe); tags.push(cwe) }
     return {
       engine: finding.engine,
-      ruleId: rule?.id ?? (expiredWaiver ? 'BOREA_EXPIRED_WAIVER' : undefined),
+      ruleId: finding.provenance ? finding.ruleId : rule?.id ?? (expiredWaiver ? 'BOREA_EXPIRED_WAIVER' : undefined),
+      provenance: finding.provenance, dispositions: finding.dispositions, aliases: finding.aliases,
       severity: finding.severity,
       title: drift ? liveMcpDrift.title : rule?.title ?? (expiredWaiver ? 'Expired inline waiver' : 'Scan diagnostic'),
       suppressed: isSuppressed(finding),
@@ -434,20 +457,26 @@ function avid(result: ScanResult, options: FormatOptions): string {
 function agent(result: ScanResult, options: FormatOptions): string {
   const frameworks = options.compliance ?? complianceFrameworks
   const actions = []
+  const assessments = []
   for (const finding of result.findings) {
-    if (isSuppressed(finding)) continue
+    if (isSuppressed(finding)) {
+      if (finding.dispositions) assessments.push(finding)
+      continue
+    }
     const { file, line, engine, ruleId, severity } = finding
-    const rule = isLiveMcpDrift(finding) ? liveMcpDrift : explainRule(ruleId, engine)
+    const rule = engine === 'External' ? undefined : isLiveMcpDrift(finding) ? liveMcpDrift : explainRule(ruleId, engine)
     // Per-finding messages, fixes, and parse diagnostics can interpolate source values.
     // Use only catalog text and fixed fallback text, never snippets or waiver reasons.
     actions.push({ file, line, engine, ruleId, severity, compliance: selectCompliance(finding.compliance, frameworks),
       message: rule?.summary || (ruleId === 'BOREA_EXPIRED_WAIVER' ? 'A waiver has expired.' : 'Review this diagnostic.'),
       fix: rule?.fix || (ruleId === 'BOREA_EXPIRED_WAIVER' ? 'Resolve the findings or review the waiver.' : 'Consult the engine documentation.'),
-      autofixable: adapters[engine].fixRules?.includes(ruleId) ?? false,
+      provenance: finding.provenance, subject: finding.subject, aliases: finding.aliases, dispositions: finding.dispositions,
+      autofixable: engine !== 'External' && (adapters[engine].fixRules?.includes(ruleId) ?? false),
     })
   }
   return JSON.stringify({ version: VERSION, status: result.summary.total || result.parseError ? 'fail' : 'pass',
-    summary: result.summary, coverage: result.coverage, fixes: result.fixes ?? [], actions })
+    summary: result.summary, coverage: result.coverage, fixes: result.fixes ?? [], actions, inventory: result.inventory,
+    ...(assessments.length && { assessments }) })
 }
 
 export const ruleCatalogFormats: readonly ReportFormat[] = ['text', 'json', 'sarif', 'markdown', 'agent']
@@ -487,7 +516,7 @@ export function formatReport(result: ScanResult, format: ReportFormat = 'text', 
     }
     case 'json': return JSON.stringify({
       version: VERSION, summary: result.summary, suppressedCount: result.suppressedCount, parseError: result.parseError,
-      coverage: result.coverage, fixes: result.fixes,
+      coverage: result.coverage, fixes: result.fixes, inventory: result.inventory,
       findings: options.compliance ? result.findings.map(finding => ({ ...finding, compliance: selectCompliance(finding.compliance, options.compliance!) })) : result.findings,
       ...(options.compliance && { compliance: summarizeCompliance(result, options.compliance) }),
       ...('changes' in result && 'engine' in result && { engine: result.engine, changes: result.changes }),

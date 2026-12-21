@@ -31,6 +31,9 @@ inputs:
   governance-token:
     description: Bearer token or env:VAR; leave blank to use BOREA_GOV_TOKEN
     default: ''
+  governance-oidc:
+    description: 'Use GitHub Actions OIDC instead of a static governance token (requires job permission id-token: write)'
+    default: 'false'
   comment-pr:
     description: Post the report on a pull request from this repository
     default: 'false'
@@ -69,6 +72,7 @@ runs:
         BOREA_COMMENT: ${{ inputs.comment-pr }}
         BOREA_GOVERNANCE_URL: ${{ inputs.governance-url }}
         BOREA_GOVERNANCE_TOKEN: ${{ inputs.governance-token }}
+        BOREA_GOVERNANCE_OIDC: ${{ inputs.governance-oidc }}
         GH_TOKEN: ${{ github.token }}
       run: node "$GITHUB_ACTION_PATH/dist/action.js"
     - if: ${{ always() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif != '' }}

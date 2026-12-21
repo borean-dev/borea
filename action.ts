@@ -39,9 +39,11 @@ async function run() {
     if (!response.ok) throw Error(`Could not post PR comment (HTTP ${response.status}). Check pull-requests: write.`)
   }
   if (report.parseError) throw Error(report.parseError)
+  const oidc = env.BOREA_GOVERNANCE_OIDC === 'true'
+  if (oidc && !env.BOREA_GOVERNANCE_URL) throw Error('governance-oidc requires governance-url.')
   if (env.BOREA_GOVERNANCE_URL) {
     if (!repo) throw Error('GITHUB_REPOSITORY is required to push a governance scan.')
-    await pushScan(env.BOREA_GOVERNANCE_URL, repo, report, env.BOREA_GOVERNANCE_TOKEN || undefined)
+    await pushScan(env.BOREA_GOVERNANCE_URL, repo, report, env.BOREA_GOVERNANCE_TOKEN || undefined, oidc)
   }
   if (fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
 }

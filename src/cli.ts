@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync, writeSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { writeBaseline } from './baseline.ts'
@@ -8,6 +9,7 @@ import { benchFormats, formatBenchmark, runBenchmark, type BenchFormat } from '.
 import { checkDomain } from './check-domain.ts'
 import { buildAiBom, diffSpecs, explainRule, fails, formatAiBomText, formatReport, listRules, parseComplianceFrameworks, parseEngineList, parseProfile, parseThreshold, profileNames, reportFormats, severities, VERSION } from './core/index.ts'
 import { formatPatchPreview, formatRuleCatalog, ruleCatalogFormats } from './core/formatters.ts'
+import { ingestReports, mergeReports } from './core/ingest.ts'
 import type { ReportFormat } from './core/index.ts'
 import { scanPaths, type RepositoryOptions } from './fs-scanner.ts'
 import { init } from './init.ts'
@@ -24,6 +26,8 @@ const usage = `Borea DevSecOps ${VERSION}
 Usage: borea <command> [options]
 
   scan [paths...]              Scan files and directories (default: .)
+  import <files...>            Review SARIF 2.1.0 and CycloneDX 1.4–1.6 JSON reports
+                               --format text|json|sarif|markdown|html|agent|avid, --fail-on, --push
   fix [paths...]               Apply safe fixes; --dry-run prints a patch
   aibom [paths...]             CycloneDX 1.6 AI inventory; --format json|text, --output <path>
   diff <old-file> <new-file>    Compare OpenAPI or Protobuf contracts
@@ -45,7 +49,7 @@ Usage: borea <command> [options]
                                --receipts <file.jsonl>, --receipt-key <secret-or-env:VAR>
                                --push-receipts <governance URL>, --token <token>
   verify-receipts <file.jsonl> Verify signed actions; --receipt-key <secret-or-env:VAR>
-  push [paths...]              Scan and send a report; --url, --repo, --token, --fail-on
+  push [paths...]              Scan and send a report; --url, --repo, --token, --oidc, --fail-on
   policy pull                  Fetch a policy; --url, --token, --output, --trust-key <secret-or-env:VAR>
   bench                        Run the canonical benchmark; add --buffs for mutated cases
                                --format text|json|markdown, --output
@@ -59,7 +63,8 @@ Scan options:
   --config <path>  --baseline <path>  --no-baseline  --include-tests
   --fix  --dry-run  --no-color  --quiet
   --compliance <frameworks>              soc2, iso27001, hipaa, pci, owasp-llm, mitre-atlas, avid, or all
-  --push <url>                           Send scan results to governance; --repo, --token
+  --import <paths>                       Merge comma-separated report paths with native checks
+  --push <url>                           Send scan/import to governance; --repo, --token or --oidc
 
 Exit codes: 0 pass, 1 input/operational error, 2 threshold reached, drift, or benchmark mismatch.`
 
@@ -73,13 +78,16 @@ const options = {
   'allow-local': { type: 'boolean' }, 'include-tests': { type: 'boolean' }, ci: { type: 'boolean' },
   pr: { type: 'boolean' }, 'warn-only': { type: 'boolean' }, 'trust-key': { type: 'string' },
   url: { type: 'string' }, repo: { type: 'string' }, token: { type: 'string' }, push: { type: 'string' },
+  import: { type: 'string' }, oidc: { type: 'boolean' },
   mode: { type: 'string' }, receipts: { type: 'string' }, 'receipt-key': { type: 'string' }, 'push-receipts': { type: 'string' },
   help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const
 const repositoryFlags = ['only', 'exclude', 'changed-only', 'config', 'baseline', 'no-baseline', 'include-tests']
 const outputFlags = ['format', 'fail-on', 'no-color', 'quiet']
+const reviewFlags = [...outputFlags, 'push', 'repo', 'token', 'oidc']
 const commands: Readonly<Record<string, readonly string[]>> = {
-  scan: [...repositoryFlags, ...outputFlags, 'fix', 'dry-run', 'compliance', 'profile', 'push', 'repo', 'token'],
+  scan: [...repositoryFlags, ...reviewFlags, 'fix', 'dry-run', 'compliance', 'profile', 'import'],
+  import: reviewFlags,
   fix: [...repositoryFlags, 'dry-run', 'quiet', 'format'],
   aibom: [...repositoryFlags, 'output', 'format'],
   diff: outputFlags, check: outputFlags,
@@ -90,7 +98,7 @@ const commands: Readonly<Record<string, readonly string[]>> = {
   'mcp-probe': [...outputFlags, 'stdio', 'url', 'timeout', 'allow-local', 'lock'],
   'mcp-proxy': ['stdio', 'url', 'timeout', 'allow-local', 'lock', 'mode', 'receipts', 'receipt-key', 'push-receipts', 'token'],
   'verify-receipts': ['receipt-key'],
-  push: [...repositoryFlags, 'url', 'repo', 'token', 'fail-on'], 'policy pull': ['url', 'token', 'output', 'trust-key'],
+  push: [...repositoryFlags, 'url', 'repo', 'token', 'oidc', 'fail-on'], 'policy pull': ['url', 'token', 'output', 'trust-key'],
   bench: ['format', 'output', 'buffs'],
 }
 
@@ -133,6 +141,15 @@ async function output(text: string, fd = 1) {
   }
 }
 
+function* reportDocuments(files: ReadonlySet<string>) {
+  for (const path of files) {
+    let content: string
+    try { content = readFileSync(path, 'utf8') }
+    catch { throw Error('Cannot read imported report.') }
+    yield content
+  }
+}
+
 async function main() {
   const { positionals: [verb, ...paths], values } = parseArgs({ args: optionalRef(process.argv.slice(2)), allowPositionals: true, options })
   const command = verb === 'hook' || verb === 'mcp-lock' || verb === 'policy' ? `${verb} ${paths.shift() ?? ''}`.trimEnd() : verb
@@ -159,31 +176,41 @@ async function main() {
   }
 
   switch (command) {
-    case 'scan': case 'fix': {
+    case 'scan': case 'fix': case 'import': {
       if (command === 'fix' && !['text', 'json', 'agent'].includes(format)) throw Error('Choose --format text|json|agent for borea fix.')
       if (command === 'scan' && values['dry-run'] && !values.fix) throw Error('Use --dry-run with borea scan --fix or borea fix.')
-      if (values.push === undefined && (values.repo !== undefined || values.token !== undefined)) throw Error('Use --repo and --token with borea scan --push.')
-      const report = scanPaths(paths, { ...repo, fix: command === 'fix' || values.fix,
+      if (values.push === undefined && (values.repo !== undefined || values.token !== undefined || values.oidc)) {
+        throw Error(`Use --repo, --token and --oidc with borea ${command} --push.`)
+      }
+      const files = command === 'import' ? paths : values.import?.split(',').map(path => path.trim())
+      if (files && (!files.length || files.includes(''))) throw Error('Provide at least one non-empty report path.')
+      if (files && !['text', 'json', 'sarif', 'markdown', 'html', 'agent', 'avid'].includes(format)) {
+        throw Error('Choose --format text|json|sarif|markdown|html|agent|avid for imported reports.')
+      }
+      const importedPaths = files && new Set(files.map(path => resolve(path)))
+      const imported = importedPaths && ingestReports(reportDocuments(importedPaths))
+      const native = command === 'import' ? undefined : scanPaths(paths, { ...repo, importedPaths, fix: command === 'fix' || values.fix,
         inventory: format === 'aibom' && !values.quiet, captureSources: command === 'scan' && format === 'text' && !values.quiet })
+      const report = native ? (imported ? mergeReports(native, imported) : native) : imported!
       if (report.parseError && !['agent', 'avid', 'json', 'markdown', 'aibom'].includes(format)) throw Error(report.parseError)
       if (values.push !== undefined && !report.parseError) {
-        const response = await pushScan(values.push, governanceRepository(values.repo), report, values.token)
+        const response = await pushScan(values.push, governanceRepository(values.repo), report, values.token, values.oidc)
         if (!values.quiet && format !== 'agent') console.error(redactSecrets(JSON.stringify(response, null, 2) ?? 'Scan sent.'))
       }
       if (!values.quiet) {
-        if ((command === 'fix' || values.fix) && format === 'text') {
+        if (native && (command === 'fix' || values.fix) && format === 'text') {
           const fd = command === 'fix' ? 1 : 2
-          if (!report.fixes.length) await output('No safe fixes available.\n', fd)
-          for (const fix of report.fixes) {
+          if (!native.fixes.length) await output('No safe fixes available.\n', fd)
+          for (const fix of native.fixes) {
             const label = fix.applied ? 'applied' : values['dry-run'] ? 'preview' : 'not applied'
             await output(`[${fix.status}] ${JSON.stringify(redactSecrets(fix.file))}: ${label} ${fix.fixId}\n`, fd)
           }
-          for (const patch of report.patches) await output(formatPatchPreview(patch), fd)
+          for (const patch of native.patches) await output(formatPatchPreview(patch), fd)
         }
-        if (command === 'scan' || format !== 'text') await output(formatReport(report, format, { color, compliance, sources: report.sources }) + '\n')
+        if (command !== 'fix' || format !== 'text') await output(formatReport(report, format, { color, compliance, sources: native?.sources }) + '\n')
       }
       if (report.parseError) process.exitCode = 1
-      else if (command === 'scan' && fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
+      else if (command !== 'fix' && fails(report, threshold ?? native?.failOn ?? 'high')) process.exitCode = 2
       return
     }
     case 'aibom': {
@@ -302,7 +329,7 @@ async function main() {
       if (!values.repo) throw Error('Pass --repo <owner/repo>.')
       const report = scanPaths(paths, repo)
       if (report.parseError) throw Error(report.parseError)
-      await output(redactSecrets(JSON.stringify(await pushScan(values.url, values.repo, report, values.token), null, 2) ?? 'Scan sent.') + '\n')
+      await output(redactSecrets(JSON.stringify(await pushScan(values.url, values.repo, report, values.token, values.oidc), null, 2) ?? 'Scan sent.') + '\n')
       if (fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
       return
     }

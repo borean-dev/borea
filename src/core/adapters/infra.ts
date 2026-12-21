@@ -26,6 +26,8 @@ import { statements as sqlStatements } from '../../vendor/ddlwatch/lexer.ts'
 import { rules as ddlRules } from '../../vendor/ddlwatch/rules.ts'
 import { lockedActions } from '../actions-lock.ts'
 import type { Adapter, AdapterContext, EngineName, Finding, RawFinding } from '../types.ts'
+import { auditKyverno, kyvernoRules } from './kyverno.ts'
+import { unknownPlanAttributes } from './plan-coverage.ts'
 import { rulesFor } from './shared.ts'
 
 function activeAt(active: readonly Finding[]) {
@@ -282,7 +284,8 @@ const planDefinitions = {
   'module-max-replace-budget': ['high', 'Module replace budget exceeded', 'The plan exceeds a module limit on replacements.', 'Review this module’s replacements and regenerate a plan within the approved budget.'],
   'unrecognized-action': ['medium', 'Unrecognized Terraform action', 'The plan contains an unrecognized resource action sequence.', 'Check the Terraform plan format and review the action before applying.'],
   'resource-drift': ['low', 'Resource drift', 'The plan includes drift from the previous state.', 'Reconcile drift with the intended configuration before applying.'],
-} satisfies Record<PlanRuleId, readonly [string, string, string, string]>
+  PB_UNKNOWN_ATTR: ['medium', 'Unknown Terraform security attributes', 'Plan coverage is incomplete because security-critical attributes in after_unknown cannot be verified until apply.', 'Resolve the dependencies and regenerate the plan, or verify the effective security settings before approving deployment.'],
+} satisfies Record<PlanRuleId | 'PB_UNKNOWN_ATTR', readonly [string, string, string, string]>
 
 function planLocations(content: string) {
   const changes = new Map<string, number>(), drift = new Map<string, number>()
@@ -308,25 +311,46 @@ function planLocations(content: string) {
 }
 
 function scanPlan({ content, now }: AdapterContext): RawFinding[] {
-  const plan = normalizePlan(JSON.parse(content))
+  const input = JSON.parse(content.replace(/^\uFEFF/, ''))
+  const plan = normalizePlan(input)
   // No external PlanBrake policy/digest waivers are configured by this adapter.
   const { findings } = evaluatePolicy(plan, '', undefined, { now: now?.getTime() })
-  if (!findings.length) return []
-  const locations = findings.some(f => f.address) ? planLocations(content) : undefined
-  return findings.map(f => ({
+  let locations = findings.some(f => f.address) ? planLocations(content) : undefined
+  const result: RawFinding[] = findings.map(f => ({
     ruleId: f.rule, severity: f.severity,
     line: f.address ? (f.rule === 'resource-drift' ? locations?.drift : locations?.changes)?.get(f.address) : 1,
     // Resource addresses can contain user-controlled for_each indices. Report structural risk, not these values.
     message: f.rule === 'max-destroy-budget' || f.rule === 'max-replace-budget' ? f.message : planDefinitions[f.rule][2],
   }))
+  // normalizePlan validates and sorts the resources but deliberately drops all masks.
+  for (const { address, change } of input.resource_changes) {
+    const message = unknownPlanAttributes(change)
+    if (!message) continue
+    locations ??= planLocations(content)
+    result.push({ ruleId: 'PB_UNKNOWN_ATTR', line: locations.changes.get(address), message })
+  }
+  return result
 }
 
-function scanKube({ file, content, kind }: AdapterContext) {
-  const findings = kind === 'dockerfile' ? kube.auditDockerfile(content, file) : kube.auditKubernetes(content, file)
-  return findings.map(f => ({
-    ruleId: f.rule, line: f.line, severity: f.severity, title: f.title, fix: f.remediation,
+// The upstream Dockerfile checks use IDs assigned to Kyverno in the CLI.
+function kubeRuleId(id: kube.RuleId) {
+  return id === 'KG013' ? 'KG017' : id === 'KG014' ? 'KG018' : id
+}
+
+function scanKube({ file, content, kind }: AdapterContext): RawFinding[] {
+  const result: RawFinding[] = []
+  function* workloads() {
+    for (const doc of manifestObjects(kube.parseYamlDocuments(content, file))) {
+      if (!auditKyverno(doc, result) && kind === 'kube') yield doc
+    }
+  }
+  const findings = kind === 'dockerfile' ? kube.auditDockerfile(content, file) :
+    kube.auditKubernetes(content.includes('kyverno.io/') ? workloads() : content, file)
+  for (const f of findings) result.push({
+    ruleId: kubeRuleId(f.rule), line: f.line, severity: f.severity, title: f.title, fix: f.remediation,
     message: ['KG008', 'KG013', 'KG014'].includes(f.rule) ? kube.rules[f.rule].summary : f.message,
-  }))
+  })
+  return result
 }
 
 function podSpec(doc: YMap) {
@@ -566,9 +590,12 @@ export const infraAdapters = {
     scan: scanPlan,
   },
   KubeGate: {
-    rules: rulesFor('KubeGate', Object.values(kube.rules).map(({ id, title, severity, summary, remediation }) => ({
-      id, title, severity, summary, fix: remediation, url: `https://kubegate.borean.dev${kube.rulePath(id)}`,
-    }))),
+    rules: rulesFor('KubeGate', [
+      ...Object.values(kube.rules).map(({ id, title, severity, summary, remediation }) => ({
+        id: kubeRuleId(id), title, severity, summary, fix: remediation, url: `https://kubegate.borean.dev${kube.rulePath(id)}`,
+      })),
+      ...kyvernoRules,
+    ]),
     scan: scanKube,
     fix: fixKube,
     fixRules: ['KG001', 'KG003', 'KG012'],

@@ -15,8 +15,8 @@ test('compiled bench scores curated cases across every engine and writes the sel
     expect(run.stderr.toString()).toBe('')
     expect(run.exitCode).toBe(0)
     const result = JSON.parse(readFileSync(output, 'utf8')) as BenchmarkResult
-    expect(result).toMatchObject({ totalCases: 232, vulnerableCases: 116, hardenedCases: 116, truePositives: 116,
-      trueNegatives: 116, falsePositives: 0, falseNegatives: 0, precision: 1, recall: 1, f1: 1, falsePositiveRate: 0 })
+    expect(result).toMatchObject({ totalCases: 236, vulnerableCases: 118, hardenedCases: 118, truePositives: 118,
+      trueNegatives: 118, falsePositives: 0, falseNegatives: 0, precision: 1, recall: 1, f1: 1, falsePositiveRate: 0 })
     expect(result.totalMs).toBeGreaterThan(0)
     expect(result.avgMsPerCase).toBeCloseTo(result.totalMs / result.totalCases, 6)
     expect(Object.keys(result.perEngine).sort()).toEqual([...engineNames].sort())
@@ -39,7 +39,7 @@ test('compiled bench scores curated cases across every engine and writes the sel
     expect(markdown.stdout.toString()).toContain('| ProtoDiff | 3 | 0 | 3 | 0 |')
     const text = Bun.spawnSync(['node', cli, 'bench'])
     expect(text.exitCode).toBe(0)
-    expect(text.stdout.toString()).toContain('232 cases (116 vulnerable, 116 hardened)')
+    expect(text.stdout.toString()).toContain('236 cases (118 vulnerable, 118 hardened)')
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
@@ -48,8 +48,8 @@ test('compiled bench --buffs retains the canonical results and scores each chang
   expect(run.stderr.toString()).toBe('')
   expect(run.exitCode).toBe(0)
   const result = JSON.parse(run.stdout.toString()) as BenchmarkResult
-  expect(result.canonical).toMatchObject({ totalCases: 232, truePositives: 116, trueNegatives: 116 })
-  expect(result.buffs).toMatchObject({ totalCases: 120, truePositives: 60, trueNegatives: 60 })
+  expect(result.canonical).toMatchObject({ totalCases: 236, truePositives: 118, trueNegatives: 118 })
+  expect(result.buffs).toMatchObject({ totalCases: 124, truePositives: 62, trueNegatives: 62 })
   expect(result.combined?.totalCases).toBe(result.canonical!.totalCases + result.buffs!.totalCases)
   for (const score of [result.canonical!, result.buffs!, result.combined!]) {
     expect(score).toMatchObject({ precision: 1, recall: 1, falsePositives: 0, falseNegatives: 0, evasionRate: 0, falsePositiveRate: 0 })
@@ -61,6 +61,10 @@ test('compiled bench --buffs retains the canonical results and scores each chang
     expect(mutated.some(sample => sample.expected.includes(id) && sample.observed.includes(id))).toBe(true)
   }
   for (const suite of [mutated, result.cases.filter(sample => !sample.id.startsWith('buffs/'))]) {
+    for (const id of ['KG013', 'KG014']) {
+      const sample = suite.find(c => c.engine === 'KubeGate' && c.expected.includes(id))
+      expect(sample?.observed).toEqual([id])
+    }
     for (const [engine, prefix] of [['SkillGuard', 'SK'], ['SecretGuard', 'SC']] as const) {
       const cases = suite.filter(sample => sample.engine === engine)
       const rules = Array.from({ length: 10 }, (_, i) => prefix + String(i + 1).padStart(3, '0'))

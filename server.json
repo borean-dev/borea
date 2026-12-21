@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.borean-dev/borea",
   "title": "Borea DevSecOps MCP",
-  "description": "Zero-dep 9-tool DevSecOps MCP server (29 engines, 415 rules): IaC, Postgres, skills, secrets & MCP.",
+  "description": "Zero-dep 9-tool DevSecOps MCP server (29 engines, 418 rules): IaC, Postgres, skills, secrets & MCP.",
   "websiteUrl": "https://borean.dev/mcp/",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "repository": {
     "url": "https://github.com/borean-dev/borea",
     "source": "github"
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/borean-dev/borea/releases/download/v2.5.0/borea-2.5.0.mcpb",
-      "fileSha256": "a12cf5e11d686a28a42ba968e580b27b32fbf415ba1a827c326ab417172bce88",
+      "identifier": "https://github.com/borean-dev/borea/releases/download/v2.6.0/borea-2.6.0.mcpb",
+      "fileSha256": "87c6c67d526b117e2b7fd604dc406cc0128435c7182ff03e7c2cc85155284511",
       "transport": {
         "type": "stdio"
       }

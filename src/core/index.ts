@@ -11,6 +11,8 @@ import { coverageOf } from './coverage.ts'
 import { findWaiver } from './waivers.ts'
 
 export { redactSecrets }
+export { ingestReports, mergeReports } from './ingest.ts'
+export type { ImportedSubject, Provenance, VexDisposition } from './types.ts'
 export { explainRule, listRules } from './catalog.ts'
 export { classifyFile } from './classify.ts'
 export { fixContent } from './autofix.ts'
@@ -47,7 +49,9 @@ function position(raw: RawFinding, lines: readonly string[]): number {
   return 1
 }
 
-function normalize(engine: EngineName, file: string, raw: RawFinding, lines: readonly string[]): Finding {
+type NativeFinding = Finding & { engine: EngineName }
+
+function normalize(engine: EngineName, file: string, raw: RawFinding, lines: readonly string[]): NativeFinding {
   const ruleId = raw.ruleId
   const rule = explainRule(ruleId, engine)
   const line = position(raw, lines)
@@ -95,7 +99,7 @@ function selection(options: ScanOptions) {
   }
 }
 
-function applyPolicy(findings: readonly Finding[], lines: readonly string[], options: ScanOptions): Finding[] {
+function applyPolicy(findings: readonly NativeFinding[], lines: readonly string[], options: ScanOptions): Finding[] {
   const { disabled, overrides } = selection(options)
   const now = options.now ?? new Date()
   const waivers = lines.some(line => /borea-ignore:/i.test(line))
@@ -169,7 +173,7 @@ export function scanContent(filePath: string, content: string, options: ScanOpti
     }
   }
   if (!routes.length && !invalidJson) reasons.push('No applicable engine')
-  const raw: Finding[] = []
+  const raw: NativeFinding[] = []
   let lines: string[] | undefined
   for (const { engine, kind } of routes) {
     // Text inspection still applies when a structured input is malformed.
@@ -189,6 +193,9 @@ export function scanContent(filePath: string, content: string, options: ScanOpti
     }
     try {
       const findings = adapters[engine].scan({ file, content, kind, options, now: options.now })
+      if (engine === 'PlanBrake' && findings.some(f => f.ruleId === 'PB_UNKNOWN_ATTR')) {
+        reasons.push('Terraform security attributes unknown until apply')
+      }
       if (findings.length) {
         lines ??= content.split(/\r?\n/)
         for (const finding of findings) raw.push(normalize(engine, safeFile, finding, lines))

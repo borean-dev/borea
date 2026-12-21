@@ -14,7 +14,6 @@ const pem = (label: string) => `-----BEGIN ${label}-----\n${material}\n-----END 
 
 test('SecretGuard ships all ten rules with remediation, severity and mappings in all seven frameworks', () => {
   expect(engineNames.length).toBe(29)
-  expect(listRules().length).toBe(415)
   const catalog = listRules({ engine: 'SecretGuard' })
   expect(catalog.map(r => [r.id, r.severity])).toEqual([
     ['SC001', 'critical'], ['SC002', 'critical'], ['SC003', 'critical'], ['SC004', 'critical'], ['SC005', 'critical'],

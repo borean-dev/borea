@@ -84,6 +84,13 @@ mutate('kube-privilege-escalation', 'flow-policy-alias', content => content.repl
     const other = context.replace(/^        allowPrivilegeEscalation:.*\n|^        capabilities:\n|^          drop: \[ALL\]\n/gm, '').trim().split(/\n\s+/)
     return `      securityContext: {allowPrivilegeEscalation: &escalation ${value}, ${other.join(', ')}, capabilities: {drop: [ALL]}}\n`
   }))
+mutate('kyverno-legacy-policy', 'manifest-list', content => crlf(
+  `apiVersion: v1\nkind: List\nitems:\n  - ${content.trimEnd().replaceAll('\n', '\n    ')}\n`))
+mutate('kyverno-audit-only', 'action-alias', content => {
+  const action = content.includes('validationActions: [Audit]') ? 'Audit' : 'Enforce'
+  return content.replace('  name: disallow-privileged', `  name: disallow-privileged\n  annotations: {mode: &mode ${action}}`)
+    .replace(/  validationActions: \[\w+\]/, '  validationFailureAction: *mode')
+})
 mutate('rbac-role-verb-wildcard', 'flow-collection-alias', content => {
   const value = /verbs: (\[[^\n]+\])/.exec(content)![1]
   return content.replace('  namespace: reporting', `  namespace: reporting\n  annotations: {review: &review ${value}}`)

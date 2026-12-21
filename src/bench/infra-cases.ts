@@ -139,6 +139,45 @@ USER ${user}
 ENTRYPOINT ["/usr/local/bin/report-api"]
 `
 
+const legacyPolicy = `apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-privileged
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: unprivileged-containers
+      match:
+        any:
+          - resources: {kinds: [Pod]}
+      validate:
+        message: Privileged containers are not permitted.
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  privileged: false
+`
+const celPolicy = (version: 'v1' | 'v1alpha1', action: 'Deny' | 'Audit') => `apiVersion: policies.kyverno.io/${version}
+kind: ValidatingPolicy
+metadata:
+  name: disallow-privileged
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validationActions: [${action}]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, !has(c.securityContext) ||
+          !has(c.securityContext.privileged) || !c.securityContext.privileged)
+      message: Privileged containers are not permitted.
+`
+
 const role = (resource: string, verbs: readonly string[]) => `apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -238,6 +277,8 @@ export const infraCases: readonly BenchPair[] = [
   { id: 'kube-privilege-escalation', engine: 'KubeGate', file: 'report-escalation.yaml', vulnerable: pod({ escalation: true }), hardened: pod(), expected: ['KG003'] },
   { id: 'kube-host-network', engine: 'KubeGate', file: 'report-network.yaml', vulnerable: pod({ hostNetwork: true }), hardened: pod(), expected: ['KG006'] },
   { id: 'kube-root-image-user', engine: 'KubeGate', file: 'report.Dockerfile', vulnerable: dockerfile(0), hardened: dockerfile(10001), expected: ['KG012'] },
+  { id: 'kyverno-legacy-policy', engine: 'KubeGate', file: 'admission.yaml', vulnerable: legacyPolicy, hardened: celPolicy('v1', 'Deny'), expected: ['KG013'] },
+  { id: 'kyverno-audit-only', engine: 'KubeGate', file: 'privilege-check.yaml', vulnerable: celPolicy('v1alpha1', 'Audit'), hardened: celPolicy('v1alpha1', 'Deny'), expected: ['KG014'] },
 
   { id: 'rbac-role-verb-wildcard', engine: 'RBACLint', file: 'report-role.yaml', vulnerable: role('configmaps', ['*']), hardened: role('configmaps', ['get']), expected: ['RB002'] },
   { id: 'rbac-cluster-admin-binding', engine: 'RBACLint', file: 'report-observer.yaml', vulnerable: binding('report-observer', 'cluster-admin'), hardened: `${observePods}---\n${binding('report-observer')}`, expected: ['RB001'] },

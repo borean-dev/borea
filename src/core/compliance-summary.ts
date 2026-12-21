@@ -42,7 +42,7 @@ export function summarizeCompliance(result: ScanResult, frameworks: readonly Com
     }
     for (const finding of result.findings) for (const id of complianceIds(finding.compliance, framework)) {
       const control = row(id)
-      if (!control.checkedEngines.includes(finding.engine)) control.checkedEngines.push(finding.engine)
+      if (finding.engine !== 'External' && !control.checkedEngines.includes(finding.engine)) control.checkedEngines.push(finding.engine)
       if (isSuppressed(finding)) control.suppressedFindings++
       else { control.activeFindings++; control.status = 'FAIL' }
     }

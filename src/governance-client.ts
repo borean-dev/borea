@@ -5,18 +5,27 @@ import { parsePolicyToml } from './config.ts'
 import type { ScanResult } from './core/types.ts'
 import { VERSION } from './core/version.ts'
 
-function endpoint(value: string, path: '/api/scans' | '/api/policy' | '/api/receipts'): URL {
+function secureUrl(value: string, service: string): URL {
   let url: URL
-  try { url = new URL(value) } catch { throw Error('Invalid governance URL.') }
-  if (url.username || url.password) throw Error('Do not put credentials in the governance URL.')
+  try { url = new URL(value) } catch { throw Error(`Invalid ${service} URL.`) }
+  if (url.username || url.password) throw Error(`Do not put credentials in the ${service} URL.`)
   const host = url.hostname
   if (url.protocol !== 'https:' && (url.protocol !== 'http:' ||
       !(host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)))) {
-    throw Error('Governance URL must use HTTPS or loopback HTTP.')
+    throw Error(`The ${service} URL must use HTTPS or loopback HTTP.`)
   }
+  return url
+}
+
+function endpoint(value: string, path: '/api/scans' | '/api/auth/oidc' | '/api/policy' | '/api/receipts'): URL {
+  const url = secureUrl(value, 'governance')
   if (url.search || url.hash) throw Error('Use a governance base URL without a query or fragment.')
   url.pathname = url.pathname.replace(/\/+$/, '') + path
   return url
+}
+
+function validBearer(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(value)
 }
 
 function bearer(token: string | undefined): string | undefined {
@@ -26,11 +35,11 @@ function bearer(token: string | undefined): string | undefined {
     token = process.env[name]
     if (!token) throw Error('The governance token environment variable is not set.')
   } else token ??= process.env.BOREA_GOV_TOKEN || undefined
-  if (token !== undefined && !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) throw Error('Invalid governance bearer token.')
+  if (token !== undefined && !validBearer(token)) throw Error('Invalid governance bearer token.')
   return token
 }
 
-async function request(url: URL, auth: string | undefined, body?: string) {
+async function request(url: URL, auth: string | undefined, body?: string, service = 'governance') {
   const headers = new Headers({ Accept: 'application/json' })
   if (auth !== undefined) headers.set('Authorization', `Bearer ${auth}`)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -40,27 +49,74 @@ async function request(url: URL, auth: string | undefined, body?: string) {
       method: body === undefined ? 'GET' : 'POST', headers, body,
       redirect: 'manual', signal: AbortSignal.timeout(10000),
     })
-  } catch { throw Error('Could not reach the governance endpoint.') }
+  } catch { throw Error(`Could not reach the ${service} endpoint.`) }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {})
-    throw Error(`Governance request failed (HTTP ${response.status}).`)
+    throw Error(`The ${service} request failed (HTTP ${response.status}).`)
   }
   try { return { bytes: new Uint8Array(await response.arrayBuffer()), headers: response.headers } }
-  catch { throw Error('Could not read the governance response.') }
+  catch { throw Error(`Could not read the ${service} response.`) }
 }
 
-function json(bytes: Uint8Array): unknown {
+function json(bytes: Uint8Array, service = 'governance'): unknown {
   try { return bytes.length ? JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) : undefined }
-  catch { throw Error('Invalid governance response; expected JSON.') }
+  catch { throw Error(`Invalid ${service} response; expected JSON.`) }
 }
 
-export async function pushScan(url: string, repo: string, report: ScanResult, token?: string): Promise<unknown> {
+async function oidcRequest(service: string, url: URL, auth: string, body?: string) {
+  const response = await request(url, auth, body, service)
+  const data = json(response.bytes, service)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error(`Invalid ${service} response.`)
+  return data as Record<string, unknown>
+}
+
+async function exchangeOidc(url: URL, repo: string) {
+  const { ACTIONS_ID_TOKEN_REQUEST_URL: source, ACTIONS_ID_TOKEN_REQUEST_TOKEN: requestToken,
+    GITHUB_REPOSITORY: repository, GITHUB_REF: ref, GITHUB_SHA: sha, GITHUB_RUN_ATTEMPT: attempt } = process.env
+  if (!source || !validBearer(requestToken)) {
+    throw Error('GitHub Actions OIDC requires ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN. Grant the job id-token: write.')
+  }
+  if (repository && repository.toLowerCase() !== repo.toLowerCase()) throw Error('OIDC repository must match GITHUB_REPOSITORY.')
+  const runAttempt = Number(attempt)
+  if (!signatureField(ref) || !sha || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/i.test(sha) ||
+      !attempt || !/^[1-9]\d*$/.test(attempt) || !Number.isSafeInteger(runAttempt)) {
+    throw Error('GitHub Actions OIDC requires valid GITHUB_REF, GITHUB_SHA and GITHUB_RUN_ATTEMPT.')
+  }
+
+  const issuer = secureUrl(source, 'GitHub Actions OIDC')
+  if (issuer.hash) throw Error('The GitHub Actions OIDC URL must not contain a fragment.')
+  issuer.searchParams.set('audience', url.origin)
+  const { value: jwt } = await oidcRequest('GitHub Actions OIDC', issuer, requestToken)
+  if (!validBearer(jwt) || jwt === requestToken) throw Error('Invalid GitHub Actions OIDC token response.')
+
+  // Governance verifies the signed claims against this binding before minting a scan-only token.
+  const binding = JSON.stringify({ repo, ref, sha, runAttempt })
+  const exchange = await oidcRequest('governance OIDC exchange', url, jwt, binding)
+  const token = exchange.token ?? exchange.access_token
+  if (!validBearer(token) || token === jwt || token === requestToken ||
+      ('token_type' in exchange && (typeof exchange.token_type !== 'string' || exchange.token_type.toLowerCase() !== 'bearer')) ||
+      ('expires_in' in exchange && (typeof exchange.expires_in !== 'number' || !Number.isSafeInteger(exchange.expires_in) || exchange.expires_in <= 0))) {
+    throw Error('Invalid governance OIDC bearer token response.')
+  }
+  return { token, jwt, requestToken }
+}
+
+export async function pushScan(url: string, repo: string, report: ScanResult, token?: string, oidc?: boolean): Promise<unknown> {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error('A repository name in owner/repo form is required for governance scans.')
   if (report.parseError) throw Error('Cannot push an invalid Borea scan report.')
+  const scans = endpoint(url, '/api/scans')
+  const identity = oidc || process.env.BOREA_GOV_OIDC === '1' ? await exchangeOidc(endpoint(url, '/api/auth/oidc'), repo) : undefined
+  const auth = identity ? identity.token : bearer(token)
   const { summary, findings, suppressedCount } = report
-  const response = await request(endpoint(url, '/api/scans'), bearer(token), JSON.stringify({ repo, version: VERSION, summary, findings, suppressedCount,
-    coverage: report.coverage, checkedEngines: report.checkedEngines, disabledRules: report.disabledRules }))
-  return json(response.bytes)
+  const response = await request(scans, auth, JSON.stringify({ repo, version: VERSION, summary, findings, suppressedCount,
+    coverage: report.coverage, checkedEngines: report.checkedEngines, disabledRules: report.disabledRules, inventory: report.inventory }))
+  const result = json(response.bytes)
+  // The CLI prints even successful responses. Drop any echo, including JSON-escaped keys and values.
+  if (auth && result !== undefined) {
+    const text = JSON.stringify(result)
+    if (text.includes(auth) || (identity && (text.includes(identity.jwt) || text.includes(identity.requestToken)))) return
+  }
+  return result
 }
 
 export function receiptPublisher(base: string, token?: string) {

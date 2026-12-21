@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { generateMcpLock } from '../src/mcp-lock.ts'
+import { VERSION } from '../src/core/version.ts'
 import { inspectResult, SessionTaint } from '../src/mcp-policy.ts'
 
 const cli = resolve('dist/cli.js')
@@ -169,7 +170,7 @@ test('signed redacted JSONL verifies with an env key; altered, forged, unsigned,
   expect(response(2).error.data.causalPath).toEqual(records[2].causalPath)
   expect(records[2].argsSha256).toBe(createHash('sha256').update(JSON.stringify({ value: argMarker })).digest('hex'))
   for (const { signature, ...record } of records) {
-    expect(record.version).toBe('2.5.0')
+    expect(record.version).toBe(VERSION)
     expect(signature).toBe(createHmac('sha256', key).update(JSON.stringify(record)).digest('hex'))
   }
   function verify(secret = key) {

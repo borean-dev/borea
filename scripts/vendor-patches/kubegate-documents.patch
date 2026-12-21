@@ -1,0 +1,14 @@
+diff --git a/src/vendor/kubegate/audit.ts b/src/vendor/kubegate/audit.ts
+--- a/src/vendor/kubegate/audit.ts
++++ b/src/vendor/kubegate/audit.ts
+@@ -440,8 +440,8 @@ function auditResource(
+   }
+ }
+ 
+-export function auditKubernetes(manifest: string, filename = 'manifest.yaml'): Finding[] {
+-  const docs = parseYamlDocuments(manifest, filename);
++export function auditKubernetes(manifest: string | Iterable<YNode>, filename = 'manifest.yaml'): Finding[] {
++  const docs = typeof manifest === 'string' ? parseYamlDocuments(manifest, filename) : manifest;
+   const resources: Resource[] = [];
+   for (const doc of docs) collectResources(doc, resources);
+   const out: Finding[] = [];
