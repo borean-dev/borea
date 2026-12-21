@@ -1,4 +1,6 @@
 # Borea DevSecOps & MCP Server
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-borean-dev-borea-8799ae96/badge.svg)](https://www.tensorblock.co/mcp/servers/github-borean-dev-borea-8799ae96)
+
 
 Static security checks and one unified 9-tool MCP server for infrastructure, application config, and AI coding agents.
 
