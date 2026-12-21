@@ -2,7 +2,7 @@
 
 Static security checks and one unified 9-tool MCP server for infrastructure, application config, and AI coding agents.
 
-Borea 2.6.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 418 rules across 29 engines with zero runtime npm dependencies. The [360-case Canonical + Evasion Buffs benchmark](bench/latest-results.json) reports 100% precision, 100% recall and 0% evasion on these fixtures.
+Borea 3.0.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 418 rules across 29 engines with zero runtime npm dependencies. The [360-case Canonical + Evasion Buffs benchmark](bench/latest-results.json) reports 100% precision, 100% recall and 0% evasion on these fixtures.
 
 - **Borea MCP Guide & Live Simulator:** [borean.dev/mcp](https://borean.dev/mcp/)
 - **Browser Workbench & Rule Reference:** [borean.dev/devsecops](https://borean.dev/devsecops/) · [Rule Catalog](https://borean.dev/devsecops/rules/) · [Benchmark](https://borean.dev/devsecops/benchmark/)
@@ -49,6 +49,10 @@ borea bench --buffs
 | --- | --- |
 | `borea scan [paths...]` | Scan files or directories, defaulting to the current directory. |
 | `borea import <files...>` | Review SARIF and CycloneDX JSON together. Use `scan --import <paths>` to include native checks. |
+| `borea oscal [paths...]` | Export OSCAL 1.1.2 Assessment Results and a Plan of Action and Milestones (POA&M). |
+| `borea verify-evidence <file-or-directory>` | Verify an auditor bundle offline, including artifact digests and signed runtime receipts. |
+| `borea deploy-receipt` | Record the commit, artifact digest, environment and rollout counts. Sign with `--receipt-key env:VAR`. |
+| `borea verify-closure` | Check a scan and deployment receipt for full production closure. |
 | `borea fix [paths...]` | Apply verified edits. `--dry-run` previews a redacted diff without writing. |
 | `borea aibom [paths...]` | Export a CycloneDX 1.6 AI inventory. Use `--output bom.json` or `--format text`. |
 | `borea diff old.yaml new.yaml` | Compare OpenAPI 3.0/3.1 (JSON or YAML) or compare two `.proto` files. |
@@ -71,7 +75,7 @@ borea bench --buffs
 
 Use `--only` or `--exclude` with comma-separated engine names. `--changed-only` checks the working tree against `HEAD`; put an explicit ref after the flag to check against a different base. Git-ignored files, generated directories and symlinks are skipped during traversal. You can pass a regular file directly to check it even when Git ignores it.
 
-Reports are `text`, `json`, `sarif`, `markdown`, `html`, `junit`, `github`, `agent` or `avid`. `--no-color` disables terminal color and `--quiet` hides normal output. Exit codes are **0** for pass, **1** for invalid input or an operational error, and **2** for findings at `--fail-on`, MCP lock drift, failed receipt verification or a benchmark mismatch. The default threshold is `high`. Use `none` to report findings without failing on severity.
+Reports are `text`, `json`, `sarif`, `markdown`, `html`, `junit`, `github`, `agent`, `avid`, `oscal` or `aibom`. `--output <file>` saves a scan or import report, `--no-color` disables terminal color and `--quiet` hides normal output. Exit codes are **0** for pass, **1** for invalid input or an operational error, and **2** for findings at `--fail-on`, MCP lock drift, failed verification, incomplete closure or a benchmark mismatch. The default threshold is `high`. Use `none` to report findings without failing on severity.
 
 JSON, agent, and Markdown reports distinguish **complete**, **partial**, and **skipped** coverage. Check the file counts, engines run, skipped engines, and reasons before relying on the absence of findings. A directory excluded before traversal is reported as a scope limit, not a guessed file count.
 
@@ -135,6 +139,43 @@ borea scan . --profile agent --compliance owasp-llm,mitre-atlas,avid --format av
 
 Choose `soc2`, `iso27001`, `hipaa`, `pci`, `owasp-llm`, `mitre-atlas`, `avid`, a comma-separated list, or `all`. The HTML report includes timestamped evidence, the checked engines for each control, and separate active and waived counts. PASS means no active findings for that control in the checked scope. These mappings support an audit; they do not attest to compliance or cover controls that Borea did not check. The AVID-style JSON report includes findings and their mapped OWASP LLM Top 10 (2025), MITRE ATLAS, AVID and CWE tags.
 
+### OSCAL 1.1.2
+
+```sh
+borea oscal . --profile compliance --system-name payments --import results.sarif --output audit.json
+borea scan . --format oscal --fail-on none
+borea import results.sarif --format oscal
+```
+
+The export packages two OSCAL documents together. For a validator that accepts one NIST model at a time, select `jq '{"assessment-results": .["assessment-results"]}' audit.json` or `jq '{"plan-of-action-and-milestones": .["plan-of-action-and-milestones"]}' audit.json`. The assessment references the owner’s `assessment-plan.json`. `EXAMINE` observations link to inventory subjects, control objectives and open high/critical risks. Unmapped imports use local objectives. Incomplete scans do not assert passing controls.
+
+The POA&M tracks each active finding once, not once per control. Suggested deadlines from assessment time are 7 days for critical, 30 for high, 60 for medium, 90 for low and 120 for informational findings. Waivers remain visible in observations. With no active findings, the required POA&M item records a scope review, not an open risk.
+
+### Verify an auditor bundle offline
+
+```sh
+borea verify-evidence bundle.json --trust-key env:BOREA_EVIDENCE_TRUST_KEY --format json
+borea verify-evidence audit-directory
+```
+
+A bundle contains `manifest` and `artifacts` objects. A directory instead contains `manifest.json` and the listed files. The version 1 manifest has `schemaVersion: 1`, `period: {from, to}` (inclusive UTC dates or timestamps), `coverage: {total, covered, uncovered}` (repository counts or disjoint repository lists), and `artifacts` mapping relative paths to SHA-256 hex digests. Hash exact file bytes, UTF-8 strings or compact JSON for inline objects and arrays. Include every finding, waiver and receipt in the listed artifacts.
+
+The optional `signature` is HMAC-SHA256 hex over compact JSON of the manifest without `signature`, preserving field order. A signature requires a key and a configured key requires a signature. Pin `BOREA_EVIDENCE_TRUST_KEY` independently of the bundle. Unsigned digests check consistency, not authenticity. Signed runtime receipts use `BOREA_RECEIPT_KEY` if set, otherwise the evidence key. Verification checks coverage, period, the artifact set, each digest, receipts and detectable secret canaries without printing artifact contents.
+
+### Verify a production deployment
+
+```sh
+borea scan src --format json --output scan.json
+borea deploy-receipt --repo example/service --commit "$GITHUB_SHA" --artifact "$IMAGE_DIGEST" \
+  --env production --status rolled_out --replicas-updated 4 --replicas-total 4 \
+  --receipt-key env:BOREA_RECEIPT_KEY --output receipt.json
+borea verify-closure --scan scan.json --receipt receipt.json --receipt-key env:BOREA_RECEIPT_KEY
+```
+
+Scan a clean Git checkout. Borea records the full commit only for a clean scan scope. Supply the deployed artifact’s SHA-256 digest and the actual rollout counts. Use `partial` or `rolled_back` for unfinished or reverted deployments. To send a receipt to `/api/deployments`, add `--push <governance-url>` with `--token env:VAR` or `--oidc`.
+
+Only `verified_in_production` exits **0**: complete coverage, no blocking findings, matching commit and a full `rolled_out` production deployment. `verified_in_code_only`, `partial_rollout`, `incomplete_coverage` and `unverified` exit **2**. Keep the scan in trusted storage. Without a signing key, an unsigned receipt can establish consistency only. For authenticated closure, configure `BOREA_RECEIPT_KEY` at both ends. A receipt records the deployer’s assertion; verification does not query a running cluster.
+
 ## Review external reports
 
 ```sh
@@ -143,11 +184,11 @@ borea scan . --import results.sarif,inventory.cdx.json,vex.json --format markdow
 borea import results.sarif --push https://governance.borean.dev --repo example/service --oidc
 ```
 
-Import accepts SARIF 2.1.0 and CycloneDX 1.4–1.6 SBOM/VEX JSON. Choose `text`, `json`, `sarif`, `markdown`, `html`, `agent` or `avid`. JSON includes the component inventory. A component alone is not a vulnerability. Import does not rerun the reporting tools or establish source coverage. Combined scans skip the report files as source inputs.
+Import accepts SARIF 2.1.0 and CycloneDX 1.4–1.6 SBOM/VEX JSON. Choose `text`, `json`, `sarif`, `markdown`, `html`, `agent`, `avid` or `oscal`. JSON includes the component inventory. A component alone is not a vulnerability. Import does not rerun the reporting tools or establish source coverage. Combined scans skip the report files as source inputs.
 
 The review keeps `provenance.reportedBy` separate from `computedBy`. Wrappers can declare the underlying scanner in SARIF `properties.computedBy`. Matching observations count once at the highest reported severity. Free-form scanner messages and source snippets are omitted. Advisory aliases are scoped to the package URL, installed version and target artifact. Supply matching targets and component references across reports; unknown targets are local to a report. Only import VEX from trusted issuers: Borea records the supplied identity, not a verified signature. A justified, attributed `not_affected` decision on a resolved package excludes it from the threshold without removing the finding. Conflicting decisions stay active.
 
-## Infrastructure checks in 2.6
+## Infrastructure checks
 
 KubeGate flags legacy Kyverno `ClusterPolicy` and `Policy` resources (KG013) and weak CEL policy enforcement (KG014). **Migration:** update Dockerfile waivers, rule overrides and disabled rule lists from KG013 (remote downloads) to KG017 and KG014 (embedded credentials) to KG018. Review affected baselines. PlanBrake reports unresolved security attributes as `PB_UNKNOWN_ATTR` and marks coverage partial; review the resolved values before deployment.
 
@@ -335,7 +376,7 @@ Verification checks each HMAC-SHA256 signature. Exit **0** means every record ve
 
 ### Portable core
 
-The package export is the same portable core used by the CLI. Browser and extension hosts can import `scanContent`, `fixContent`, `diffSpecs`, `listRules`, `explainRule`, `formatReport`, `profiles`, `complianceFrameworks`, `complianceForRule` and `summarizeCompliance` from `@borean/cli`, or load `dist/core.js` as an ES module. The host supplies file content and handles any filesystem or network access.
+The package export is the same portable core used by the CLI. Browser and extension hosts can import `scanContent`, `fixContent`, `diffSpecs`, `listRules`, `explainRule`, `formatReport`, `buildOscal`, `profiles`, `complianceFrameworks`, `complianceForRule` and `summarizeCompliance` from `@borean/cli`, or load `dist/core.js` as an ES module. The host supplies file content and handles any filesystem or network access.
 
 ## Public benchmark
 

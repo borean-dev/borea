@@ -4,7 +4,7 @@
   "title": "Borea DevSecOps MCP",
   "description": "Zero-dep 9-tool DevSecOps MCP server (29 engines, 418 rules): IaC, Postgres, skills, secrets & MCP.",
   "websiteUrl": "https://borean.dev/mcp/",
-  "version": "2.6.0",
+  "version": "3.0.0",
   "repository": {
     "url": "https://github.com/borean-dev/borea",
     "source": "github"
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/borean-dev/borea/releases/download/v2.6.0/borea-2.6.0.mcpb",
-      "fileSha256": "87c6c67d526b117e2b7fd604dc406cc0128435c7182ff03e7c2cc85155284511",
+      "identifier": "https://github.com/borean-dev/borea/releases/download/v3.0.0/borea-3.0.0.mcpb",
+      "fileSha256": "3f09849df8605ec7e53027d6945904add6fec9d1178cc127943ac9a13b0d7deb",
       "transport": {
         "type": "stdio"
       }

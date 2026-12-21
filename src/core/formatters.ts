@@ -4,23 +4,22 @@ import { adapters, explainRule, listRules } from './catalog.ts'
 import { complianceFrameworks, complianceTags, controlNames, selectCompliance } from './compliance.ts'
 import type { ComplianceFramework } from './compliance.ts'
 import { summarizeCompliance } from './compliance-summary.ts'
+import { buildOscal, type OscalOptions } from './oscal.ts'
 import { isSuppressed, severities } from './types.ts'
-import type { Finding, RuleInfo, ScanResult, Severity } from './types.ts'
+import type { Finding, RuleInfo, ScanResult, Severity, Threshold } from './types.ts'
 import { VERSION } from './version.ts'
 
-export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid', 'aibom'] as const
+export const reportFormats = ['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid', 'aibom', 'oscal'] as const
 export type ReportFormat = typeof reportFormats[number]
 
-export interface FormatOptions {
+export interface FormatOptions extends OscalOptions {
+  failOn?: Threshold
   sources?: ReadonlyMap<string, string>
   before?: ReadonlyMap<string, ScanResult | 'added' | 'unknown'>
   pr?: boolean
   color?: boolean
   baseUrl?: string
   context?: string
-  compliance?: readonly ComplianceFramework[]
-  /** Optional host-provided time for evidence reports. */
-  generatedAt?: Date
 }
 
 const toolName = 'Borea DevSecOps'
@@ -514,8 +513,10 @@ export function formatReport(result: ScanResult, format: ReportFormat = 'text', 
       if (!options.sources) throw Error('AI-BOM requires inventory sources.')
       return JSON.stringify(buildAiBom(options.sources, result.coverage), null, 2)
     }
+    case 'oscal': return JSON.stringify(buildOscal(result, options), null, 2)
     case 'json': return JSON.stringify({
-      version: VERSION, summary: result.summary, suppressedCount: result.suppressedCount, parseError: result.parseError,
+      version: VERSION, commit: options.commit, failOn: options.failOn,
+      summary: result.summary, suppressedCount: result.suppressedCount, parseError: result.parseError,
       coverage: result.coverage, fixes: result.fixes, inventory: result.inventory,
       findings: options.compliance ? result.findings.map(finding => ({ ...finding, compliance: selectCompliance(finding.compliance, options.compliance!) })) : result.findings,
       ...(options.compliance && { compliance: summarizeCompliance(result, options.compliance) }),

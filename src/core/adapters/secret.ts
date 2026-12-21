@@ -170,6 +170,13 @@ export function redactSecrets(text: string, file = ''): string {
   return end ? result + text.slice(end) : text
 }
 
+/** Identifying fields can themselves contain credentials. Never use the
+ * redacted display string as an imported finding's deduplication key. */
+export function evidenceLabel(value: string): string {
+  if (value.length > 2048 || /[\x00-\x1f\x7f]|\bbearer\s|(?:password|secret|token|api[-_]?key)\s*[:=]|:\/\/[^/\s]+@/i.test(value)) return mask
+  return redactSecrets(value)
+}
+
 /** Redact values copied out of their original context, including bare passwords
  * interpolated into another engine's diagnostic or repeated in a waiver. */
 export function secretRedactor(content: string, file = ''): (text: string) => string {

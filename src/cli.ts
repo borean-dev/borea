@@ -4,16 +4,18 @@ import { readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { writeBaseline } from './baseline.ts'
+import { writeBaseline, writeFileAtomically } from './baseline.ts'
 import { benchFormats, formatBenchmark, runBenchmark, type BenchFormat } from './bench/runner.ts'
 import { checkDomain } from './check-domain.ts'
 import { buildAiBom, diffSpecs, explainRule, fails, formatAiBomText, formatReport, listRules, parseComplianceFrameworks, parseEngineList, parseProfile, parseThreshold, profileNames, reportFormats, severities, VERSION } from './core/index.ts'
 import { formatPatchPreview, formatRuleCatalog, ruleCatalogFormats } from './core/formatters.ts'
 import { ingestReports, mergeReports } from './core/ingest.ts'
 import type { ReportFormat } from './core/index.ts'
-import { scanPaths, type RepositoryOptions } from './fs-scanner.ts'
+import { createDeploymentReceipt, verifyClosure } from './deploy-receipt.ts'
+import { scanCommit, scanPaths, type RepositoryOptions } from './fs-scanner.ts'
+import { parseStrictJson, verifyEvidence } from './verify-evidence.ts'
 import { init } from './init.ts'
-import { pullPolicy, pushScan } from './governance-client.ts'
+import { pullPolicy, pushDeployment, pushScan } from './governance-client.ts'
 import { checkHook, installHooks } from './hooks.ts'
 import { generateMcpLock, verifyMcpLock } from './mcp-lock.ts'
 import { probeMcp } from './mcp-probe.ts'
@@ -27,7 +29,9 @@ Usage: borea <command> [options]
 
   scan [paths...]              Scan files and directories (default: .)
   import <files...>            Review SARIF 2.1.0 and CycloneDX 1.4–1.6 JSON reports
-                               --format text|json|sarif|markdown|html|agent|avid, --fail-on, --push
+                               --format text|json|sarif|markdown|html|agent|avid|oscal, --fail-on, --push
+  oscal [paths...]             OSCAL 1.1.2 assessment results and POA&M
+                               --output <file>, --system-name <name>, --profile <name>, --import <paths>
   fix [paths...]               Apply safe fixes; --dry-run prints a patch
   aibom [paths...]             CycloneDX 1.6 AI inventory; --format json|text, --output <path>
   diff <old-file> <new-file>    Compare OpenAPI or Protobuf contracts
@@ -49,6 +53,12 @@ Usage: borea <command> [options]
                                --receipts <file.jsonl>, --receipt-key <secret-or-env:VAR>
                                --push-receipts <governance URL>, --token <token>
   verify-receipts <file.jsonl> Verify signed actions; --receipt-key <secret-or-env:VAR>
+  verify-evidence <path>       Verify an auditor bundle or directory offline
+                               --trust-key <secret-or-env:VAR>, --format text|json
+  deploy-receipt               --repo <owner/repo> --commit <sha> --artifact <digest> --env <environment>
+                               --status rolled_out|partial|rolled_back, --replicas-updated <n>, --replicas-total <n>
+                               --receipt-key <secret-or-env:VAR>, --output <file>, --push <url>, --token, --oidc
+  verify-closure               --scan <scan.json> --receipt <receipt.json> [--receipt-key <secret-or-env:VAR>]
   push [paths...]              Scan and send a report; --url, --repo, --token, --oidc, --fail-on
   policy pull                  Fetch a policy; --url, --token, --output, --trust-key <secret-or-env:VAR>
   bench                        Run the canonical benchmark; add --buffs for mutated cases
@@ -64,9 +74,11 @@ Scan options:
   --fix  --dry-run  --no-color  --quiet
   --compliance <frameworks>              soc2, iso27001, hipaa, pci, owasp-llm, mitre-atlas, avid, or all
   --import <paths>                       Merge comma-separated report paths with native checks
+  --output <file>                        Write a scan or import report instead of stdout
+  --system-name <name>                   Name the assessed system in OSCAL reports
   --push <url>                           Send scan/import to governance; --repo, --token or --oidc
 
-Exit codes: 0 pass, 1 input/operational error, 2 threshold reached, drift, or benchmark mismatch.`
+Exit codes: 0 pass, 1 input/operational error, 2 threshold reached, drift, verification failure or benchmark mismatch.`
 
 const options = {
   format: { type: 'string' }, 'fail-on': { type: 'string' }, only: { type: 'string' }, exclude: { type: 'string' },
@@ -79,15 +91,22 @@ const options = {
   pr: { type: 'boolean' }, 'warn-only': { type: 'boolean' }, 'trust-key': { type: 'string' },
   url: { type: 'string' }, repo: { type: 'string' }, token: { type: 'string' }, push: { type: 'string' },
   import: { type: 'string' }, oidc: { type: 'boolean' },
+  'system-name': { type: 'string' }, commit: { type: 'string' }, artifact: { type: 'string' }, env: { type: 'string' },
+  status: { type: 'string' }, 'replicas-updated': { type: 'string' }, 'replicas-total': { type: 'string' },
+  scan: { type: 'string' }, receipt: { type: 'string' },
   mode: { type: 'string' }, receipts: { type: 'string' }, 'receipt-key': { type: 'string' }, 'push-receipts': { type: 'string' },
   help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const
 const repositoryFlags = ['only', 'exclude', 'changed-only', 'config', 'baseline', 'no-baseline', 'include-tests']
 const outputFlags = ['format', 'fail-on', 'no-color', 'quiet']
-const reviewFlags = [...outputFlags, 'push', 'repo', 'token', 'oidc']
+const reviewFlags = [...outputFlags, 'push', 'repo', 'token', 'oidc', 'output', 'system-name']
 const commands: Readonly<Record<string, readonly string[]>> = {
   scan: [...repositoryFlags, ...reviewFlags, 'fix', 'dry-run', 'compliance', 'profile', 'import'],
   import: reviewFlags,
+  oscal: [...repositoryFlags, 'output', 'system-name', 'compliance', 'profile', 'import', 'fail-on'],
+  'verify-evidence': ['trust-key', 'format'],
+  'deploy-receipt': ['repo', 'commit', 'artifact', 'env', 'status', 'replicas-updated', 'replicas-total', 'receipt-key', 'output', 'push', 'token', 'oidc'],
+  'verify-closure': ['scan', 'receipt', 'receipt-key'],
   fix: [...repositoryFlags, 'dry-run', 'quiet', 'format'],
   aibom: [...repositoryFlags, 'output', 'format'],
   diff: outputFlags, check: outputFlags,
@@ -141,6 +160,12 @@ async function output(text: string, fd = 1) {
   }
 }
 
+async function emitReport(text: string, file?: string) {
+  if (file === undefined) return output(text + '\n')
+  try { writeFileAtomically(resolve(file), text + '\n', 0o600) }
+  catch { throw Error('Cannot write report; expected a writable regular file.') }
+}
+
 function* reportDocuments(files: ReadonlySet<string>) {
   for (const path of files) {
     let content: string
@@ -160,9 +185,11 @@ async function main() {
     if (!commands[command].includes(option)) throw Error(`--${option} is not an option for borea ${command}.`)
   }
   if (values.baseline && values['no-baseline']) throw Error('Choose --baseline or --no-baseline, not both.')
-  const format = (values.format ?? (command === 'aibom' ? 'json' : 'text')) as ReportFormat
+  const format = (values.format ?? (command === 'oscal' ? 'oscal' : command === 'aibom' ? 'json' : 'text')) as ReportFormat
   if (!reportFormats.includes(format)) throw Error(`Choose --format ${reportFormats.join('|')}.`)
   if (format === 'aibom' && command !== 'scan') throw Error('Use --format aibom with borea scan.')
+  if (format === 'oscal' && !['oscal', 'scan', 'import'].includes(command)) throw Error('Use --format oscal with scan or import.')
+  if (values['system-name'] !== undefined && format !== 'oscal') throw Error('Use --system-name with OSCAL output.')
   const profile = values.profile === undefined ? undefined : parseProfile(values.profile)
   const threshold = values['fail-on'] === undefined ? profile?.threshold : parseThreshold(values['fail-on'])
   const compliance = values.compliance === undefined ? profile?.compliance : parseComplianceFrameworks(values.compliance)
@@ -176,7 +203,7 @@ async function main() {
   }
 
   switch (command) {
-    case 'scan': case 'fix': case 'import': {
+    case 'scan': case 'fix': case 'import': case 'oscal': {
       if (command === 'fix' && !['text', 'json', 'agent'].includes(format)) throw Error('Choose --format text|json|agent for borea fix.')
       if (command === 'scan' && values['dry-run'] && !values.fix) throw Error('Use --dry-run with borea scan --fix or borea fix.')
       if (values.push === undefined && (values.repo !== undefined || values.token !== undefined || values.oidc)) {
@@ -184,21 +211,26 @@ async function main() {
       }
       const files = command === 'import' ? paths : values.import?.split(',').map(path => path.trim())
       if (files && (!files.length || files.includes(''))) throw Error('Provide at least one non-empty report path.')
-      if (files && !['text', 'json', 'sarif', 'markdown', 'html', 'agent', 'avid'].includes(format)) {
-        throw Error('Choose --format text|json|sarif|markdown|html|agent|avid for imported reports.')
+      if (files && !['text', 'json', 'sarif', 'markdown', 'html', 'agent', 'avid', 'oscal'].includes(format)) {
+        throw Error('Choose --format text|json|sarif|markdown|html|agent|avid|oscal for imported reports.')
       }
       const importedPaths = files && new Set(files.map(path => resolve(path)))
       const imported = importedPaths && ingestReports(reportDocuments(importedPaths))
+      const render = !values.quiet || values.output !== undefined
+      const head = render && command !== 'import' && command !== 'fix' && (format === 'json' || format === 'oscal')
+        ? scanCommit(paths) : undefined
       const native = command === 'import' ? undefined : scanPaths(paths, { ...repo, importedPaths, fix: command === 'fix' || values.fix,
-        inventory: format === 'aibom' && !values.quiet, captureSources: command === 'scan' && format === 'text' && !values.quiet })
+        inventory: format === 'aibom' && render, captureSources: command === 'scan' && format === 'text' && render })
       const report = native ? (imported ? mergeReports(native, imported) : native) : imported!
-      if (report.parseError && !['agent', 'avid', 'json', 'markdown', 'aibom'].includes(format)) throw Error(report.parseError)
+      const commit = head && scanCommit(paths) === head ? head : undefined
+      const failOn = threshold ?? native?.failOn ?? 'high'
+      if (report.parseError && !['agent', 'avid', 'json', 'markdown', 'aibom', 'oscal'].includes(format)) throw Error(report.parseError)
       if (values.push !== undefined && !report.parseError) {
         const response = await pushScan(values.push, governanceRepository(values.repo), report, values.token, values.oidc)
         if (!values.quiet && format !== 'agent') console.error(redactSecrets(JSON.stringify(response, null, 2) ?? 'Scan sent.'))
       }
-      if (!values.quiet) {
-        if (native && (command === 'fix' || values.fix) && format === 'text') {
+      if (render) {
+        if (!values.quiet && native && (command === 'fix' || values.fix) && format === 'text') {
           const fd = command === 'fix' ? 1 : 2
           if (!native.fixes.length) await output('No safe fixes available.\n', fd)
           for (const fix of native.fixes) {
@@ -207,10 +239,13 @@ async function main() {
           }
           for (const patch of native.patches) await output(formatPatchPreview(patch), fd)
         }
-        if (command !== 'fix' || format !== 'text') await output(formatReport(report, format, { color, compliance, sources: native?.sources }) + '\n')
+        if (command !== 'fix' || format !== 'text') await emitReport(formatReport(report, format, {
+          color: color && values.output === undefined, compliance, sources: native?.sources, systemName: values['system-name'],
+          commit, failOn: command === 'scan' ? failOn : undefined,
+        }), values.output)
       }
       if (report.parseError) process.exitCode = 1
-      else if (command !== 'fix' && fails(report, threshold ?? native?.failOn ?? 'high')) process.exitCode = 2
+      else if (command !== 'fix' && fails(report, failOn)) process.exitCode = 2
       return
     }
     case 'aibom': {
@@ -292,6 +327,41 @@ async function main() {
         lock: values.lock, mode: values.mode, receipts: values.receipts, receiptKey: values['receipt-key'],
         pushReceipts: values['push-receipts'], token: values.token })
       return
+    case 'verify-evidence': {
+      checkArity(paths, 1, command)
+      if (format !== 'text' && format !== 'json') throw Error('Choose --format text|json for borea verify-evidence.')
+      const result = verifyEvidence(paths[0], values['trust-key'])
+      const text = result.ok
+        ? `Evidence verified: ${result.artifacts} artifacts, ${result.receipts} receipts; manifest ${result.signed ? 'authenticated' : 'unsigned'}.`
+        : 'Evidence verification failed.'
+      await output((format === 'json' ? JSON.stringify(result) : text) + '\n')
+      if (!result.ok) process.exitCode = 2
+      return
+    }
+    case 'deploy-receipt': {
+      checkArity(paths, 0, command)
+      if (values.push === undefined && (values.token !== undefined || values.oidc)) throw Error('Use --token or --oidc with --push.')
+      const receipt = createDeploymentReceipt({ repo: values.repo, commit: values.commit, artifact: values.artifact,
+        env: values.env, status: values.status, replicasUpdated: values['replicas-updated'], replicasTotal: values['replicas-total'],
+        receiptKey: values['receipt-key'] })
+      if (values.push !== undefined) await pushDeployment(values.push, receipt, values.token, values.oidc)
+      await emitReport(JSON.stringify(receipt, null, 2), values.output)
+      return
+    }
+    case 'verify-closure': {
+      checkArity(paths, 0, command)
+      if (!values.scan || !values.receipt) throw Error('Provide --scan <scan.json> and --receipt <receipt.json>.')
+      let state
+      try {
+        const decoder = new TextDecoder('utf-8', { fatal: true })
+        const scan = parseStrictJson(decoder.decode(readFileSync(values.scan)))
+        const receipt = parseStrictJson(decoder.decode(readFileSync(values.receipt)))
+        state = verifyClosure(scan, receipt, values['receipt-key'])
+      } catch { state = 'unverified' }
+      await output(state + '\n')
+      if (state !== 'verified_in_production') process.exitCode = 2
+      return
+    }
     case 'verify-receipts':
       checkArity(paths, 1, command)
       if (await verifyReceipts(paths[0], values['receipt-key'])) console.log('All receipts verified.')

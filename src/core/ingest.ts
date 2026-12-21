@@ -1,5 +1,5 @@
 import { sha256Hex } from '../vendor/planbrake/sha256.ts'
-import { redactSecrets } from './adapters/secret.ts'
+import { evidenceLabel as label } from './adapters/secret.ts'
 import { severityOf } from './adapters/shared.ts'
 import { portablePath } from './classify.ts'
 import { coverageOf } from './coverage.ts'
@@ -22,13 +22,6 @@ function records(value: unknown): Fields[] {
 }
 
 // Never forward free-form messages, snippets, descriptions, fixes or property bags.
-// Even identifying fields can contain credentials. Keep their identity distinct
-// internally; a redacted display string is never a deduplication key.
-function label(value: string): string {
-  if (value.length > 2048 || /[\x00-\x1f\x7f]|\bbearer\s|(?:password|secret|token|api[-_]?key)\s*[:=]|:\/\/[^/\s]+@/i.test(value)) return '[REDACTED]'
-  return redactSecrets(value)
-}
-
 function names(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value]).map(name).filter(Boolean).map(label)
 }

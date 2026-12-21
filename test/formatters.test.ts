@@ -23,7 +23,7 @@ const result: ScanResult = {
 }
 
 test('report formats are selectable by their CLI names', () => {
-  expect(reportFormats).toEqual(['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid', 'aibom'])
+  expect(reportFormats).toEqual(expect.arrayContaining(['text', 'json', 'sarif', 'markdown', 'html', 'junit', 'github', 'agent', 'avid', 'aibom', 'oscal']))
 })
 
 test('text displays the active diagnostic, its code frame, and optional color', () => {

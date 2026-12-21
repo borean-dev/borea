@@ -4,6 +4,8 @@ import { writeFileAtomically } from './baseline.ts'
 import { parsePolicyToml } from './config.ts'
 import type { ScanResult } from './core/types.ts'
 import { VERSION } from './core/version.ts'
+import type { DeploymentReceipt } from './deploy-receipt.ts'
+import { resolveKey } from './signatures.ts'
 
 function secureUrl(value: string, service: string): URL {
   let url: URL
@@ -17,7 +19,7 @@ function secureUrl(value: string, service: string): URL {
   return url
 }
 
-function endpoint(value: string, path: '/api/scans' | '/api/auth/oidc' | '/api/policy' | '/api/receipts'): URL {
+function endpoint(value: string, path: '/api/scans' | '/api/auth/oidc' | '/api/policy' | '/api/receipts' | '/api/deployments'): URL {
   const url = secureUrl(value, 'governance')
   if (url.search || url.hash) throw Error('Use a governance base URL without a query or fragment.')
   url.pathname = url.pathname.replace(/\/+$/, '') + path
@@ -39,7 +41,7 @@ function bearer(token: string | undefined): string | undefined {
   return token
 }
 
-async function request(url: URL, auth: string | undefined, body?: string, service = 'governance') {
+async function send(url: URL, auth: string | undefined, body?: string, service = 'governance') {
   const headers = new Headers({ Accept: 'application/json' })
   if (auth !== undefined) headers.set('Authorization', `Bearer ${auth}`)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -54,6 +56,16 @@ async function request(url: URL, auth: string | undefined, body?: string, servic
     await response.body?.cancel().catch(() => {})
     throw Error(`The ${service} request failed (HTTP ${response.status}).`)
   }
+  return response
+}
+
+async function publish(url: URL, auth: string | undefined, body: string) {
+  const response = await send(url, auth, body)
+  await response.body?.cancel().catch(() => {})
+}
+
+async function request(url: URL, auth: string | undefined, body?: string, service = 'governance') {
+  const response = await send(url, auth, body, service)
   try { return { bytes: new Uint8Array(await response.arrayBuffer()), headers: response.headers } }
   catch { throw Error(`Could not read the ${service} response.`) }
 }
@@ -70,7 +82,9 @@ async function oidcRequest(service: string, url: URL, auth: string, body?: strin
   return data as Record<string, unknown>
 }
 
-async function exchangeOidc(url: URL, repo: string) {
+async function exchangeOidc(base: string, repo: string, oidc?: boolean, commit?: string) {
+  if (!oidc && process.env.BOREA_GOV_OIDC !== '1') return
+  const url = endpoint(base, '/api/auth/oidc')
   const { ACTIONS_ID_TOKEN_REQUEST_URL: source, ACTIONS_ID_TOKEN_REQUEST_TOKEN: requestToken,
     GITHUB_REPOSITORY: repository, GITHUB_REF: ref, GITHUB_SHA: sha, GITHUB_RUN_ATTEMPT: attempt } = process.env
   if (!source || !validBearer(requestToken)) {
@@ -83,13 +97,14 @@ async function exchangeOidc(url: URL, repo: string) {
     throw Error('GitHub Actions OIDC requires valid GITHUB_REF, GITHUB_SHA and GITHUB_RUN_ATTEMPT.')
   }
 
+  if (commit !== undefined && commit.toLowerCase() !== sha.toLowerCase()) throw Error('OIDC deployment commit must match GITHUB_SHA.')
   const issuer = secureUrl(source, 'GitHub Actions OIDC')
   if (issuer.hash) throw Error('The GitHub Actions OIDC URL must not contain a fragment.')
   issuer.searchParams.set('audience', url.origin)
   const { value: jwt } = await oidcRequest('GitHub Actions OIDC', issuer, requestToken)
   if (!validBearer(jwt) || jwt === requestToken) throw Error('Invalid GitHub Actions OIDC token response.')
 
-  // Governance verifies the signed claims against this binding before minting a scan-only token.
+  // Governance verifies the signed claims against this binding before minting a scoped token.
   const binding = JSON.stringify({ repo, ref, sha, runAttempt })
   const exchange = await oidcRequest('governance OIDC exchange', url, jwt, binding)
   const token = exchange.token ?? exchange.access_token
@@ -105,7 +120,7 @@ export async function pushScan(url: string, repo: string, report: ScanResult, to
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error('A repository name in owner/repo form is required for governance scans.')
   if (report.parseError) throw Error('Cannot push an invalid Borea scan report.')
   const scans = endpoint(url, '/api/scans')
-  const identity = oidc || process.env.BOREA_GOV_OIDC === '1' ? await exchangeOidc(endpoint(url, '/api/auth/oidc'), repo) : undefined
+  const identity = await exchangeOidc(url, repo, oidc)
   const auth = identity ? identity.token : bearer(token)
   const { summary, findings, suppressedCount } = report
   const response = await request(scans, auth, JSON.stringify({ repo, version: VERSION, summary, findings, suppressedCount,
@@ -119,24 +134,20 @@ export async function pushScan(url: string, repo: string, report: ScanResult, to
   return result
 }
 
+export async function pushDeployment(url: string, receipt: DeploymentReceipt, token?: string, oidc?: boolean): Promise<void> {
+  const deployments = endpoint(url, '/api/deployments')
+  const body = JSON.stringify(receipt)
+  const identity = await exchangeOidc(url, receipt.repo, oidc, receipt.commit)
+  await publish(deployments, identity ? identity.token : bearer(token), body)
+}
+
 export function receiptPublisher(base: string, token?: string) {
   const url = endpoint(base, '/api/receipts'), auth = bearer(token)
-  return async (record: string) => { await request(url, auth, record) }
+  return (record: string) => publish(url, auth, record)
 }
 
 function signatureField(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value)
-}
-
-function policyKey(value = process.env.BOREA_POLICY_TRUST_KEY): string | undefined {
-  if (value === undefined) return
-  if (value.startsWith('env:')) {
-    const name = value.slice(4)
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw Error('Invalid policy trust key environment reference.')
-    value = process.env[name]
-  }
-  if (!value?.trim()) throw Error('The policy trust key is missing or empty.')
-  return value
 }
 
 function verifyPolicy(key: string, header: string | null, payload: Uint8Array, toml: string) {
@@ -150,7 +161,7 @@ function verifyPolicy(key: string, header: string | null, payload: Uint8Array, t
 }
 
 export async function pullPolicy(url: string, output = '.borea.toml', token?: string, trustKey?: string): Promise<void> {
-  const key = policyKey(trustKey)
+  const key = resolveKey(trustKey ?? process.env.BOREA_POLICY_TRUST_KEY, 'policy trust key')
   const { bytes, headers } = await request(endpoint(url, '/api/policy'), bearer(token))
   const body = key && /^(?:application\/toml|text\/(?:plain|toml))\b/i.test(headers.get('content-type') ?? '')
     ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : undefined

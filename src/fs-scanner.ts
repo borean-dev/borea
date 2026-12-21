@@ -54,7 +54,7 @@ const defaultTestDirectories = ['__tests__', 'fixtures', '__fixtures__', 'testda
 const ignoredFiles = ['.git', '.borea.toml', '.borea.json', defaultBaseline]
 const privatePaths = ['.hg', '.svn', '.ssh', '.aws', '.gnupg', '.npmrc']
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-const gitPrefix = ['-c', 'core.fsmonitor=false', '--literal-pathspecs']
+const gitPrefix = ['-c', 'core.fsmonitor=false', '--no-optional-locks']
 const confinedPaths = 10_000
 const confinedFileBytes = 4 * 1024 * 1024
 const confinedScanBytes = 64 * 1024 * 1024
@@ -72,7 +72,21 @@ function project(options: RepositoryOptions): Project {
 }
 
 function git(cwd: string, ...args: string[]) {
-  return spawnSync('git', [...gitPrefix, ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+  // check-ignore accepts literal paths already and rejects pathspec magic.
+  const argv = args[0] === 'check-ignore' ? [...gitPrefix, ...args] : [...gitPrefix, '--literal-pathspecs', ...args]
+  return spawnSync('git', argv, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+}
+
+// Do not attribute uncommitted source, ignored direct inputs or another
+// worktree's files to the commit that happened to be checked out here.
+export function scanCommit(paths: readonly string[]): string | undefined {
+  const head = git('.', 'rev-parse', '--verify', 'HEAD^{commit}')
+  const sha = head.stdout?.trim()
+  if (head.status !== 0 || !sha || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(sha)) return
+  const scope = paths.length ? paths : ['.']
+  if (paths.length && git('.', 'check-ignore', '--', ...paths.map(path => resolve(path))).status !== 1) return
+  const status = git('.', 'status', '--porcelain', '--untracked-files=normal', '--', ...scope)
+  if (status.status === 0 && !status.stdout) return sha
 }
 
 function gitFiles(repo: string, scopes: string[], changedOnly?: true | string): string[] {
