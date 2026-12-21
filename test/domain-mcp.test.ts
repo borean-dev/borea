@@ -80,13 +80,13 @@ test('MCP negotiates a session, lists all eight tools, scans, explains, fixes, a
     call('domain', 'borea_check_domain', { domain: 'localhost' }),
   ])
   expect(replies).toHaveLength(8)
-  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.2.0' } })
+  expect(byId.get('init')?.result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'borea', version: '2.3.0' } })
   const tools = byId.get('tools')?.result?.tools
   expect(tools?.map(tool => tool.name).sort()).toEqual([
-    'borea_check_domain', 'borea_diff_specs', 'borea_explain_rule', 'borea_fix_content', 'borea_list_rules', 'borea_mcp_lock_verify', 'borea_scan_content', 'borea_scan_path',
+    'borea_check_domain', 'borea_diff_specs', 'borea_explain_rule', 'borea_fix_content', 'borea_list_rules', 'borea_mcp_lock_verify', 'borea_mcp_probe', 'borea_scan_content', 'borea_scan_path',
   ])
   expect(tools?.every(tool => tool.annotations.readOnlyHint && !tool.inputSchema.additionalProperties)).toBe(true)
-  expect(tools?.filter(tool => tool.annotations.openWorldHint).map(tool => tool.name)).toEqual(['borea_check_domain'])
+  expect(tools?.filter(tool => tool.annotations.openWorldHint).map(tool => tool.name).sort()).toEqual(['borea_check_domain', 'borea_mcp_probe'])
   expect(content<{ findings: { ruleId: string }[] }>(byId.get('scan')).findings.map(finding => finding.ruleId)).toEqual(['MG003'])
   expect(content<{ id: string; engine: string }>(byId.get('explain'))).toMatchObject({ id: 'MG003', engine: 'MCPGuard' })
   const fixed = content<{ changed: boolean; fixed: string; appliedRules: string[]; diff: string }>(byId.get('fix'))

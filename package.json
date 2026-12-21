@@ -1,6 +1,6 @@
 {
   "name": "@borean/cli",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "repository": "github:borean-dev/borea",
   "exports": { ".": "./dist/core.js" },

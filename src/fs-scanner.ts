@@ -15,6 +15,7 @@ export interface RepositoryOptions extends ScanOptions {
   changedOnly?: true | string
   fix?: boolean
   dryRun?: boolean
+  includeTests?: boolean
   captureSources?: boolean
   /** Restrict scans of untrusted trees to root without consulting Git or repository policy. */
   confined?: true
@@ -39,6 +40,7 @@ interface ReadBudget { bytes: number }
 class ConfinedLimitError extends Error {}
 
 const ignoredDirectories = ['.git', 'node_modules', 'dist', 'build', '.next']
+const defaultTestDirectories = ['__tests__', 'fixtures', '__fixtures__', 'testdata', 'e2e', 'i18n', 'locales', 'translations']
 const ignoredFiles = ['.git', '.borea.toml', '.borea.json', defaultBaseline]
 const privatePaths = ['.hg', '.svn', '.ssh', '.aws', '.gnupg', '.npmrc']
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -122,7 +124,7 @@ function select(paths: readonly string[], options: RepositoryOptions, { root, re
     const local = relative(root, path).split(sep)
     if (options.confined && local.some(part => privatePaths.includes(part))) return true
     const parents = directory ? local : local.slice(0, -1)
-    return parents.some(part => ignoredDirectories.includes(part) || part.startsWith('.borea-write-')) ||
+    return parents.some(part => ignoredDirectories.includes(part) || (!options.includeTests && defaultTestDirectories.includes(part)) || part.startsWith('.borea-write-')) ||
       ignoredByPolicy(local.join('/'))
   }
 

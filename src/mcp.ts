@@ -8,6 +8,7 @@ import { engineNames } from './core/engines.ts'
 import { severities, type EngineName, type Severity } from './core/types.ts'
 import { scanPaths } from './fs-scanner.ts'
 import { McpPathError, mcpProjectPath, verifyMcpLock } from './mcp-lock.ts'
+import { probeMcp } from './mcp-probe.ts'
 
 const MAX_CONTENT = 1024 * 1024
 const MAX_FRAME = 4 * 1024 * 1024
@@ -18,6 +19,7 @@ type Obj = Record<string, unknown>
 type Id = string | number | null
 type Schema =
   | { type: 'string'; minLength?: number; maxLength?: number; enum?: readonly string[] }
+  | { type: 'integer'; minimum?: number; maximum?: number }
   | { type: 'array'; items: Schema; minItems: number; maxItems: number }
   | { type: 'object'; properties: Readonly<Record<string, Schema>>; required?: readonly string[]; additionalProperties: false; not?: { required: readonly string[] } }
 type Tool = { description: string; inputSchema: Extract<Schema, { type: 'object' }>; openWorldHint?: true; run(args: Obj, root: string): unknown }
@@ -156,12 +158,44 @@ const tools: Record<string, Tool> = {
       return checkDomain(args.domain as string)
     },
   },
+  borea_mcp_probe: {
+    description: 'Probe a live public HTTPS MCP server (initialize + tools/list without calling tools), scan advertised schemas with MCPGuard and LLMGate, and optionally verify against a project lockfile. Never executes local commands or reaches private IPs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', minLength: 10, maxLength: 512 },
+        lock: path,
+        timeout: { type: 'integer', minimum: 1000, maximum: 15000 },
+      },
+      required: ['url'],
+      additionalProperties: false,
+    },
+    openWorldHint: true,
+    async run(args, root) {
+      const url = args.url as string
+      if (!/^https:\/\//i.test(url)) throw new ProtocolError('borea_mcp_probe requires an https:// URL.')
+      const lock = args.lock as string | undefined
+      const lockPath = lock === undefined ? undefined : join(root, ...mcpProjectPath(lock))
+      try {
+        return await probeMcp({
+          url,
+          allowLocal: false,
+          timeout: args.timeout !== undefined ? String(args.timeout) : '8000',
+          lock: lockPath,
+        })
+      } catch (error) {
+        throw new ToolError(error instanceof Error ? error.message : 'Live MCP probe failed.')
+      }
+    },
+  },
 }
 
 function matches(value: unknown, schema: Schema): boolean {
   switch (schema.type) {
     case 'string': return typeof value === 'string' && (schema.minLength === undefined || value.length >= schema.minLength) &&
       (schema.maxLength === undefined || value.length <= schema.maxLength) && (schema.enum === undefined || schema.enum.includes(value))
+    case 'integer': return typeof value === 'number' && Number.isSafeInteger(value) &&
+      (schema.minimum === undefined || value >= schema.minimum) && (schema.maximum === undefined || value <= schema.maximum)
     case 'array': return Array.isArray(value) && value.length >= schema.minItems && value.length <= schema.maxItems && value.every(item => matches(item, schema.items))
     case 'object': return isObject(value) && !schema.required?.some(key => !Object.hasOwn(value, key)) &&
       !schema.not?.required.every(key => Object.hasOwn(value, key)) && Object.entries(value).every(([key, item]) => Object.hasOwn(schema.properties, key) && matches(item, schema.properties[key]))

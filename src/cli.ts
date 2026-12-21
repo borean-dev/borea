@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { writeBaseline } from './baseline.ts'
 import { benchFormats, formatBenchmark, runBenchmark, type BenchFormat } from './bench/runner.ts'
@@ -21,7 +21,7 @@ Usage: borea <command> [options]
   scan [paths...]              Scan files and directories (default: .)
   fix [paths...]               Apply safe fixes; --dry-run prints a patch
   diff <old-file> <new-file>    Compare OpenAPI or Protobuf contracts
-  init                         Write .borea.toml for this repository
+  init                         Write .borea.toml (add --ci for workflow, baseline & agent hooks)
   baseline [paths...]          Snapshot active findings; --output sets the path
   rules                        List rules; --engine, --severity, --json, --compliance
   explain <RULE_ID>            Explain a rule; Engine/RULE_ID disambiguates
@@ -44,7 +44,7 @@ Scan options:
   --fail-on <level>                      ${severities.join('|')}|none (default: high)
   --format <format>                      ${reportFormats.join('|')} (default: text)
   --changed-only [ref]                   Scan tracked changes and new files (default ref: HEAD)
-  --config <path>  --baseline <path>  --no-baseline
+  --config <path>  --baseline <path>  --no-baseline  --include-tests
   --fix  --dry-run  --no-color  --quiet
   --compliance <frameworks>              soc2, iso27001, hipaa, pci, owasp-llm, mitre-atlas, avid, or all
   --push <url>                           Send scan results to governance; --repo, --token
@@ -58,17 +58,17 @@ const options = {
   output: { type: 'string' }, engine: { type: 'string' }, severity: { type: 'string' }, json: { type: 'boolean' },
   compliance: { type: 'string' }, target: { type: 'string' }, dir: { type: 'string' }, lock: { type: 'string' },
   profile: { type: 'string' }, buffs: { type: 'boolean' }, stdio: { type: 'string' }, timeout: { type: 'string' },
-  'allow-local': { type: 'boolean' },
+  'allow-local': { type: 'boolean' }, 'include-tests': { type: 'boolean' }, ci: { type: 'boolean' },
   url: { type: 'string' }, repo: { type: 'string' }, token: { type: 'string' }, push: { type: 'string' },
   help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const
-const repositoryFlags = ['only', 'exclude', 'changed-only', 'config', 'baseline', 'no-baseline']
+const repositoryFlags = ['only', 'exclude', 'changed-only', 'config', 'baseline', 'no-baseline', 'include-tests']
 const outputFlags = ['format', 'fail-on', 'no-color', 'quiet']
 const commands: Readonly<Record<string, readonly string[]>> = {
   scan: [...repositoryFlags, ...outputFlags, 'fix', 'dry-run', 'compliance', 'profile', 'push', 'repo', 'token'],
   fix: [...repositoryFlags, 'dry-run', 'quiet'],
   diff: outputFlags, check: outputFlags,
-  init: [], baseline: [...repositoryFlags.filter(flag => flag !== 'baseline' && flag !== 'no-baseline'), 'output'],
+  init: ['ci'], baseline: [...repositoryFlags.filter(flag => flag !== 'baseline' && flag !== 'no-baseline'), 'output'],
   rules: ['engine', 'severity', 'json', 'format', 'compliance'], explain: [], mcp: [],
   'hook install': ['target', 'dir', 'fail-on', 'profile'], 'hook check': ['fail-on', 'profile'],
   'mcp-lock generate': ['output'], 'mcp-lock verify': ['lock'],
@@ -124,6 +124,7 @@ async function main() {
     exclude: values.exclude === undefined ? undefined : parseEngineList(values.exclude),
     configPath: values.config, baselinePath: values.baseline, noBaseline: values['no-baseline'],
     changedOnly: values['changed-only'] === '' ? true : values['changed-only'], dryRun: values['dry-run'],
+    includeTests: values['include-tests'],
   }
 
   switch (command) {
@@ -184,8 +185,57 @@ async function main() {
         `# only = ${JSON.stringify(suggested)}`, '# exclude_engines = []', '# disable_rules = []',
         '# ignore_paths = ["vendor/**"]', '# baseline = ".borea-baseline.json"', '',
         '# [severity_overrides]', '# "GHALint/GA001" = "medium"', ''].join('\n')
-      writeFileSync('.borea.toml', text, { flag: 'wx' })
-      console.log('Created .borea.toml.')
+      if (!values.ci) {
+        writeFileSync('.borea.toml', text, { flag: 'wx' })
+        console.log('Created .borea.toml.')
+        return
+      }
+      const created: string[] = []
+      if (!existsSync('.borea.toml')) {
+        writeFileSync('.borea.toml', text, { flag: 'wx' })
+        created.push('.borea.toml')
+      }
+      if (!existsSync('.borea-baseline.json')) {
+        const snapshot = scanPaths([], { noBaseline: true })
+        if (!snapshot.parseError && snapshot.summary.total > 0) {
+          writeBaseline('.borea-baseline.json', snapshot.findings)
+          created.push(`.borea-baseline.json (${snapshot.summary.total} findings baselined)`)
+        }
+      }
+      const workflowFile = '.github/workflows/borea.yml'
+      if (!existsSync(workflowFile)) {
+        mkdirSync('.github/workflows', { recursive: true })
+        const workflow = `name: Borea DevSecOps
+on: [pull_request]
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+jobs:
+  borea:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # borea-ignore: GA003 -- track Borea v2 release updates
+      - uses: borean-dev/borea@v2
+        with:
+          path: .
+          profile: fast
+          fail-on: high
+          changed-only: 'true'
+          comment-pr: 'true'
+          upload-sarif: 'true'
+`
+        writeFileSync(workflowFile, workflow, { flag: 'wx' })
+        created.push(workflowFile)
+      }
+      const hooks = installHooks({ profile: 'agent' })
+      if (hooks.length) created.push(`hooks (${hooks.join(', ')})`)
+      console.log(created.length ? `Initialized Borea CI & guardrails: ${created.join('; ')}.` : 'Borea CI & guardrails already initialized.')
       return
     }
     case 'rules': {

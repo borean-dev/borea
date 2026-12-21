@@ -1,8 +1,8 @@
 # Borea DevSecOps & MCP Server
 
-Static security checks and one unified 8-tool MCP server for infrastructure, application config, and AI coding agents.
+Static security checks and one unified 9-tool MCP server for infrastructure, application config, and AI coding agents.
 
-Borea 2.2.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 395 rules across 27 engines with zero runtime npm dependencies, verified on a [280-case Canonical + Evasion Buffs benchmark](https://borean.dev/devsecops/benchmark/) (100% precision, 100% recall, 0% evasion, ~141 ms).
+Borea 2.3.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 395 rules across 27 engines with zero runtime npm dependencies, verified on a [280-case Canonical + Evasion Buffs benchmark](https://borean.dev/devsecops/benchmark/) (100% precision, 100% recall, 0% evasion, ~141 ms).
 
 - **Borea MCP Guide & Live Simulator:** [borean.dev/mcp](https://borean.dev/mcp/)
 - **Browser Workbench & 395-Rule Reference:** [borean.dev/devsecops](https://borean.dev/devsecops/) · [Rule Catalog](https://borean.dev/devsecops/rules/)
@@ -23,7 +23,7 @@ curl -fsSL https://borean.dev/install.sh | sh
 brew install borean-dev/tap/borea
 ```
 
-**Connect Borea MCP to your AI coding agent (8 security tools in one stdio server):**
+**Connect Borea MCP to your AI coding agent (9 security tools in one stdio server):**
 
 - **Cursor:** [Install Borea MCP in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=borea&config=eyJjb21tYW5kIjoiYm9yZWEiLCJhcmdzIjpbIm1jcCJdfQ==)
 - **VS Code / GitHub Copilot:** [Install Borea MCP in VS Code](vscode:mcp/install?%7B%22name%22%3A%22borea%22%2C%22command%22%3A%22borea%22%2C%22args%22%3A%5B%22mcp%22%5D%7D)
@@ -55,7 +55,7 @@ borea bench --buffs
 | `borea rules --engine GHALint --severity high` | List rule descriptions. Add `--json` for structured output. |
 | `borea explain GHALint/GA001` | Show the rule, why it matters and how to fix it. Qualify rule IDs shared by two engines. |
 | `borea check example.com` | Check public SPF, DMARC, MTA-STS, TLS, HTTP headers and external HTML asset integrity. |
-| `borea mcp` | Serve eight Borea MCP tools over standard input and output. |
+| `borea mcp` | Serve nine Borea MCP tools over standard input and output. |
 | `borea mcp-probe` | Inspect a live MCP server's tool inventory over stdio or Streamable HTTP. |
 | `borea hook install` | Add guardrails for Claude Code, Cursor, repository agent instructions and Git. |
 | `borea hook check` | Check proposed Claude Code tool inputs before they run. |

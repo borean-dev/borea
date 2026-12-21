@@ -72,7 +72,7 @@ test('compiled CLI pushes report metadata before a failing scan threshold', asyn
     ])
     const first = JSON.parse(received[0].body)
     expect(first).toEqual({
-      repo: 'owner/manual', version: '2.2.0', summary: expect.objectContaining({ total: expect.any(Number) }),
+      repo: 'owner/manual', version: '2.3.0', summary: expect.objectContaining({ total: expect.any(Number) }),
       findings: expect.arrayContaining([expect.objectContaining({ ruleId: 'NG007', file: 'nginx.conf' })]), suppressedCount: 0,
       checkedEngines: ['CSPForge', 'NginxSec'],
     })

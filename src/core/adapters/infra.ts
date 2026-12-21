@@ -65,6 +65,13 @@ function fixWorkflow({ content, file }: AdapterContext, active: readonly Finding
   for (const [id, job] of entries(get(original, 'jobs'))) {
     const revisedJob = get(hardened, 'jobs', id)
     const steps = items(get(job, 'steps')), revisedSteps = items(get(revisedJob, 'steps'))
+    const runsOn = get(job, 'runs-on')
+    if (runsOn && !get(job, 'timeout-minutes') && isActive('GA011', job.line)) {
+      const row = /^([ ]+)runs-on:\s*.+$/.exec(lines.at(runsOn.line))
+      if (row) lines.after(runsOn.line, `${row[1]}timeout-minutes: 15`)
+    }
+    const jobText = steps.map(s => `${text(get(s, 'run'))}\n${text(get(s, 'uses'))}`).join('\n')
+    const laterWritesGit = /\bgit\s+(?:push|commit|tag)\b|create-pull-request|semantic-release|\bgh\s+(?:release|pr)\b/i.test(jobText)
     for (let i = -1; i < steps.length; i++) {
       const step = i < 0 ? job : steps[i]
       const revised = i < 0 ? revisedJob : revisedSteps[i]
@@ -76,10 +83,9 @@ function fixWorkflow({ content, file }: AdapterContext, active: readonly Finding
         const match = /^(\s*(?:-\s+)?uses:\s*)(['"]?)([^'"\s]+)\2(\s*(?:#.*)?)$/.exec(row)
         if (match && match[3] === from) lines.replace(uses.line, `${match[1]}${match[2]}${to}${match[2]}${match[4]}`)
       }
-      // Later steps may depend on Git credentials, and prior actions can run post hooks.
-      // Only change checkout's credential setting when it is the sole job step.
+      // Later steps may depend on Git credentials; skip if any step pushes/commits/tags.
       const persist = get(step, 'with', 'persist-credentials')
-      if (i < 0 || revisedSteps.length !== 1 || steps.length !== 1 ||
+      if (i < 0 || laterWritesGit ||
         !uses || !isActive('GA010', persist?.line ?? uses.line) || text(get(revised, 'with', 'persist-credentials')) !== 'false') continue
       if (persist) {
         const row = lines.at(persist.line)
@@ -325,8 +331,42 @@ function podSpec(doc: YMap) {
   }
 }
 
+function fixDockerfile(content: string, active: readonly Finding[]) {
+  if (!active.some(f => f.ruleId === 'KG012') || content.includes('borea-ignore:')) return
+  const rawLines = content.split(/\r?\n/)
+  if (rawLines.some(line => /^\s*USER\s+/i.test(line))) return
+  let lastFrom = ''
+  let lastFromIdx = -1
+  let insertBeforeIdx = -1
+  for (let i = 0; i < rawLines.length; i++) {
+    const fromMatch = /^\s*FROM\s+(?:--\S+\s+)*([^\s]+)/i.exec(rawLines[i])
+    if (fromMatch) {
+      lastFrom = fromMatch[1].toLowerCase()
+      lastFromIdx = i
+      insertBeforeIdx = -1
+    } else if (lastFromIdx >= 0 && insertBeforeIdx < 0 && /^\s*(?:CMD|ENTRYPOINT)\b/i.test(rawLines[i])) {
+      insertBeforeIdx = i
+    }
+  }
+  if (!lastFrom) return
+  const baseImage = lastFrom.split('/').at(-1)!.split(':')[0].split('@')[0]
+  const user = baseImage === 'node' ? 'node'
+    : /^(?:alpine|python|debian|ubuntu|golang|rust|nginx|ruby|php|openjdk|eclipse-temurin)$/.test(baseImage) ? 'nobody'
+    : /(?:distroless|scratch)/.test(lastFrom) ? '65534:65534' : undefined
+  if (!user) return
+  const eol = content.includes('\r\n') ? '\r\n' : '\n'
+  const out = [...rawLines]
+  if (insertBeforeIdx >= 0) out.splice(insertBeforeIdx, 0, `USER ${user}`)
+  else {
+    while (out.length && out.at(-1) === '') out.pop()
+    out.push(`USER ${user}`, '')
+  }
+  return out.join(eol)
+}
+
 function fixKube({ content, kind, file }: AdapterContext, active: readonly Finding[]) {
-  if (kind === 'dockerfile' || !active.some(f => f.ruleId === 'KG001' || f.ruleId === 'KG003')) return
+  if (kind === 'dockerfile') return fixDockerfile(content, active)
+  if (!active.some(f => f.ruleId === 'KG001' || f.ruleId === 'KG003')) return
   const parsed = kube.parseYamlDocuments(content, file)
   if (parsed.some(hasYamlAliases)) return
   const docs = [...manifestObjects(parsed)]

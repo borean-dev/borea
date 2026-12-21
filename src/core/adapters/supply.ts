@@ -141,10 +141,14 @@ function licenseFindings({ file, content, options, now }: AdapterContext): RawFi
   const basename = file.replaceAll('\\', '/').split('/').at(-1)!.toLowerCase()
   const filename = licenseFiles.find(name => name.toLowerCase() === basename)
   const metadata = options.licenseMetadata
+  const strictMissing = Boolean(options.direct || metadata || options.only?.includes('LicGuard'))
   if (filename) {
     const report = scanLicenses(filename, content, undefined, metadata, now?.getTime())
+    const violations = strictMissing
+      ? report.violations
+      : report.violations.filter(i => report.packages[i].license !== 'NOASSERTION')
     const names = new Map<string, number>()
-    const pending = new Set(report.violations.map(index => report.packages[index].name))
+    const pending = new Set(violations.map(index => report.packages[index].name))
     let line = 0
     for (const row of pending.size ? content.split(/\r?\n/) : []) {
       line++
@@ -156,7 +160,7 @@ function licenseFindings({ file, content, options, now }: AdapterContext): RawFi
       }
       if (!pending.size) break
     }
-    return report.violations.map(i => {
+    return violations.map(i => {
       const pkg = report.packages[i]
       return { ruleId: licenseRule, line: names.get(pkg.name), message: `${pkg.path.join(' → ')}: ${pkg.license}: ${pkg.reason}`, evidence: `${pkg.name}@${pkg.version}` }
     })
@@ -167,6 +171,7 @@ function licenseFindings({ file, content, options, now }: AdapterContext): RawFi
   return additionalInventory(basename, content).flatMap(({ name, version, license, line }) => {
     const key = `${name}@${version}`
     const expression = license || (metadata && Object.hasOwn(metadata, key) ? metadata[key] : undefined) || 'NOASSERTION'
+    if (!strictMissing && expression === 'NOASSERTION') return []
     const decision = explainLicense(expression, policy)
     return decision.allowed ? [] : [{ ruleId: licenseRule, line, message: `${key}: ${expression}: ${decision.reason}`, evidence: key }]
   })

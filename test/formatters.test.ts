@@ -54,7 +54,7 @@ test('text does not emit terminal controls or print sensitive source values', ()
 test('JSON round trips diagnostic values and includes the suppressed state', () => {
   const reason = '<review> "accepted"\nnext line'
   const input = { ...result, findings: [finding, { ...suppressed, suppressed: { reason, expires: '2027-01-01' } }], parseError: 'Invalid "input"' }
-  expect(JSON.parse(formatReport(input, 'json'))).toEqual({ version: '2.2.0', ...input })
+  expect(JSON.parse(formatReport(input, 'json'))).toEqual({ version: '2.3.0', ...input })
 })
 
 test('SARIF uses catalog descriptions, valid locations, and accepted baseline suppressions', () => {

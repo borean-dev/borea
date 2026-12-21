@@ -61,13 +61,17 @@ export function classifyFile(file: string, content: string, { direct = false } =
     /^>[ \t]+\S/m.test(content) && /^[-*][ \t]+\[[^\]\r\n]+\]\(https?:\/\/[^)\r\n]+\)/m.test(content)
   const agentDoc = /^(?:readme\.md|agents\.md|claude\.md|\.cursorrules)$/.test(name) ||
     /(?:^|\/)(?:\.cursor\/rules\/[^/]+\.mdc|\.github\/copilot-instructions\.md)$/.test(path)
+  const localeFile = /(?:^|\/)(?:i18n|locales?|translations?|messages)(?:\/|$)/.test(path)
   if (agentDoc) add('LLMGate', 'agent-doc')
-  else if (name.endsWith('.prompt') || (!linkedIndex && /(?:prompt|agent|llm)/.test(name) && /\.(?:json|ya?ml|txt|md)$/.test(name)) ||
+  else if ((direct || !localeFile) && (name.endsWith('.prompt') || (!linkedIndex && /(?:prompt|agent|llm)/.test(name) && /\.(?:json|ya?ml|txt|md)$/.test(name)) ||
       ((json || yaml) && (mcpConfig || mcpFilename || toolsJson || /(?:^|[\s{,])["']?(?:system_prompt|systemPrompt|mcpServers)["']?\s*:/m.test(content) ||
-        (/^[ \t]*tools\s*:/m.test(content) && /^[ \t]*inputSchema\s*:/m.test(content))))) add('LLMGate', 'llm')
+        (/^[ \t]*tools\s*:/m.test(content) && /^[ \t]*inputSchema\s*:/m.test(content)))))) add('LLMGate', 'llm')
   if (nginx) add('NginxSec', 'nginx')
-  const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|testdata|specs?)(?:\/|$)|(?:[._-](?:test|spec)\.|^test_)|_test\.go$/.test(path)
-  if ((direct || !testFile) && ((code && /stripe-signature|x-hub-signature|webhook-signature|svix-signature|createHmac|hmac\.new|\bwebhook\b/i.test(content)) || /^webhook[-_.].*\.json$/.test(name))) add('WebhookSec', 'webhook')
+  const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|testdata|specs?|e2e)(?:\/|$)|(?:[._-](?:test|spec)\.|^test_)|_test\.go$/.test(path)
+  const uiComponent = /\.[jt]sx$/.test(name)
+  const strongWebhook = /stripe-signature|x-hub-signature|webhook-signature|svix-signature|x-slack-signature|x-shopify-hmac|whsec_|createHmac|hmac\.new|hmac\.New/i.test(content)
+  const webhookHandler = /\bwebhook\b/i.test(content) && (direct || (!uiComponent && /req(?:uest)?\.(?:headers|body|rawBody)|timingSafeEqual|compare_digest|(?:app|router)\.post\b|@app\.route|http\.HandleFunc|webhook[_-]?secret/i.test(content)))
+  if ((direct || !testFile) && ((code && (strongWebhook || webhookHandler)) || /^webhook[-_.].*\.json$/.test(name))) add('WebhookSec', 'webhook')
   if (headers || name.endsWith('.csp') || name === 'vercel.json' || name === 'netlify.toml' || /^nginx.*\.conf$/.test(name) ||
       (/\.(?:conf|nginx|toml|txt)$/.test(name) && /^[ \t]*["']?Content-Security-Policy(?:-Report-Only)?["']?[ \t]*[:=]/im.test(content)) ||
       ((conf || name.endsWith('.nginx')) && /\badd_header\s+["']?Content-Security-Policy(?:-Report-Only)?(?:["']|\s)/i.test(content)) ||
@@ -80,7 +84,7 @@ export function classifyFile(file: string, content: string, { direct = false } =
   if (/\.html?$/.test(name) && /<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)\s*=\s*["']https?:\/\//i.test(content)) add('SRIHash', 'html')
   if (json && /"bomFormat"\s*:\s*"CycloneDX"|"spdxVersion"\s*:/.test(content)) add('SBOMVuln', 'sbom')
   if (lockfile) add('LicGuard', 'lock')
-  if (/\.(?:pem|crt|cer|csr)$/.test(name) || /-----BEGIN (?:CERTIFICATE(?: REQUEST)?|[A-Z ]*PRIVATE KEY)-----/.test(content)) add('CertLint', 'pem')
+  if ((direct || !testFile) && (/\.(?:pem|crt|cer|csr)$/.test(name) || /-----BEGIN (?:CERTIFICATE(?: REQUEST)?|[A-Z ]*PRIVATE KEY)-----/.test(content))) add('CertLint', 'pem')
   if (cronjob) add('CronLint', 'cronjob')
   else if (workflows && /^[ \t]*schedule\s*:/m.test(content)) add('CronLint', 'workflow-cron')
   else if (name.endsWith('.timer')) add('CronLint', 'timer')
