@@ -20,7 +20,7 @@ test('the entire catalog maps to real framework controls, including engine and r
   expect(complianceFrameworks).toEqual([...traditionalComplianceFrameworks, 'owasp-llm', 'mitre-atlas', 'avid'])
   for (const rule of rules) {
     for (const framework of traditionalComplianceFrameworks) expect(rule.compliance[framework].length).toBeGreaterThan(0)
-    if (rule.category === 'ai-mcp') {
+    if (rule.category === 'ai-mcp' || rule.engine === 'SecretGuard') {
       expect(rule.compliance.owaspLlm?.length).toBeGreaterThan(0)
       expect(rule.compliance.avid?.length).toBeGreaterThan(0)
     } else {

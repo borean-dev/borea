@@ -1,4 +1,5 @@
 import { buildAiBom } from './aibom.ts'
+import { redactSecrets } from './adapters/secret.ts'
 import { adapters, explainRule, listRules } from './catalog.ts'
 import { complianceFrameworks, complianceTags, controlNames, selectCompliance } from './compliance.ts'
 import type { ComplianceFramework } from './compliance.ts'
@@ -66,22 +67,22 @@ const safeSourceLines = [
   /^\s*ssl_protocols(?:\s+(?:SSLv[23]|TLSv1(?:\.[0-3])?))+\s*;\s*$/i,
   /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?[A-Za-z_]\w*\s+ON\s+[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?\s*\([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\)\s*;\s*$/i,
 ]
-const sensitiveEngines: Partial<Record<Finding['engine'], true>> = { EnvGuard: true, CertLint: true, JWTLint: true, PlanBrake: true }
+const sensitiveEngines: Partial<Record<Finding['engine'], true>> = { EnvGuard: true, CertLint: true, JWTLint: true, PlanBrake: true, SecretGuard: true }
 
 /** Terminal previews must not dump unrelated credentials in diff context or serialized manifests. */
 export function formatPatchPreview(diff: string): string {
   return diff.split('\n').map((row, index) => {
-    if (index < 3 || !row || row.startsWith('\\')) return oneLine(row)
+    if (index < 3 || !row || row.startsWith('\\')) return oneLine(redactSecrets(row))
     const source = row.slice(1)
     if (safeSourceLines.some(pattern => pattern.test(source)) ||
-        /^\s*(?:[{}]|server\s*\{|(?:persist-credentials:\s*false|timeout-minutes:\s*\d+|USER (?:node|[0-9]+)))\s*$/.test(source)) return oneLine(row)
+        /^\s*(?:[{}]|server\s*\{|(?:persist-credentials:\s*false|timeout-minutes:\s*\d+|USER (?:node|[0-9]+)))\s*$/.test(source)) return oneLine(redactSecrets(row))
     return `${row[0]}[source omitted]`
   }).join('\n')
 }
 
 function frame(finding: Finding, raw: string): string[] {
   const hidden = sensitiveEngines[finding.engine] || !safeSourceLines.some(pattern => pattern.test(raw))
-  const line = hidden ? '[source omitted]' : oneLine(raw.replace(/\t/g, '    '))
+  const line = hidden ? '[source omitted]' : oneLine(redactSecrets(raw).replace(/\t/g, '    '))
   const width = String(finding.line).length
   const col = hidden ? 0 : raw.slice(0, Math.max(0, (finding.column ?? 1) - 1)).replace(/\t/g, '    ').length
   return [`${' '.repeat(width)} |`, `${finding.line} | ${line}`, `${' '.repeat(width)} | ${' '.repeat(col)}^`]

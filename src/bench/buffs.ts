@@ -1,6 +1,7 @@
 import { appCases } from './app-cases.ts'
 import { infraCases } from './infra-cases.ts'
 import type { BenchPair } from './model.ts'
+import { secretBuffs } from './secret-cases.ts'
 import { skillBuffs } from './skill-cases.ts'
 import { supplyCases } from './supply-cases.ts'
 
@@ -99,4 +100,4 @@ mutate('gha-mutable-checkout', 'action-alias', content => {
 mutate('gha-target-token-scope', 'flow-permissions', content => content.replace(/permissions:\n((?:  [^\n]+\n)+)/,
   (_, fields: string) => `permissions: {${fields.trim().split(/\n\s+/).join(', ')}}\n`))
 
-export const buffs = [...cases, ...skillBuffs]
+export const buffs = [...cases, ...skillBuffs, ...secretBuffs]

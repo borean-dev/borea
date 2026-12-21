@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, writeSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { writeBaseline } from './baseline.ts'
 import { benchFormats, formatBenchmark, runBenchmark, type BenchFormat } from './bench/runner.ts'
@@ -15,6 +16,9 @@ import { checkHook, installHooks } from './hooks.ts'
 import { generateMcpLock, verifyMcpLock } from './mcp-lock.ts'
 import { probeMcp } from './mcp-probe.ts'
 import { runMcp } from './mcp.ts'
+import { runMcpProxy } from './mcp-proxy.ts'
+import { verifyReceipts } from './receipts.ts'
+import { redactSecrets } from './core/adapters/secret.ts'
 
 const usage = `Borea DevSecOps ${VERSION}
 Usage: borea <command> [options]
@@ -36,6 +40,11 @@ Usage: borea <command> [options]
                                --allow-local, --timeout <ms>, --lock <file>, --format, --fail-on
   mcp-lock generate [paths...] Lock MCP servers and tools; --output
   mcp-lock verify [paths...]   Check MCP lock drift; --lock
+  mcp-proxy                    Mediate MCP stdio; --stdio <command> or --url <URL> [--allow-local]
+                               --lock <file>, --mode block|quarantine|audit, --timeout <ms>
+                               --receipts <file.jsonl>, --receipt-key <secret-or-env:VAR>
+                               --push-receipts <governance URL>, --token <token>
+  verify-receipts <file.jsonl> Verify signed actions; --receipt-key <secret-or-env:VAR>
   push [paths...]              Scan and send a report; --url, --repo, --token, --fail-on
   policy pull                  Fetch a policy; --url, --token, --output, --trust-key <secret-or-env:VAR>
   bench                        Run the canonical benchmark; add --buffs for mutated cases
@@ -64,6 +73,7 @@ const options = {
   'allow-local': { type: 'boolean' }, 'include-tests': { type: 'boolean' }, ci: { type: 'boolean' },
   pr: { type: 'boolean' }, 'warn-only': { type: 'boolean' }, 'trust-key': { type: 'string' },
   url: { type: 'string' }, repo: { type: 'string' }, token: { type: 'string' }, push: { type: 'string' },
+  mode: { type: 'string' }, receipts: { type: 'string' }, 'receipt-key': { type: 'string' }, 'push-receipts': { type: 'string' },
   help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const
 const repositoryFlags = ['only', 'exclude', 'changed-only', 'config', 'baseline', 'no-baseline', 'include-tests']
@@ -78,6 +88,8 @@ const commands: Readonly<Record<string, readonly string[]>> = {
   'hook install': ['target', 'dir', 'fail-on', 'profile'], 'hook check': ['fail-on', 'profile'],
   'mcp-lock generate': ['output'], 'mcp-lock verify': ['lock'],
   'mcp-probe': [...outputFlags, 'stdio', 'url', 'timeout', 'allow-local', 'lock'],
+  'mcp-proxy': ['stdio', 'url', 'timeout', 'allow-local', 'lock', 'mode', 'receipts', 'receipt-key', 'push-receipts', 'token'],
+  'verify-receipts': ['receipt-key'],
   push: [...repositoryFlags, 'url', 'repo', 'token', 'fail-on'], 'policy pull': ['url', 'token', 'output', 'trust-key'],
   bench: ['format', 'output', 'buffs'],
 }
@@ -106,6 +118,19 @@ function governanceRepository(repo?: string): string {
   const name = path?.replace(/^\/|\/$/g, '').replace(/\.git$/, '')
   if (!name || !/^[\w.-]+\/[\w.-]+$/.test(name)) throw Error('Pass --repo <owner/repo> or configure a Git origin.')
   return name
+}
+
+// Bun's console may still have buffered data when a compiled command exits.
+// Advance by bytes actually written, including on nonblocking pipes.
+async function output(text: string, fd = 1) {
+  const bytes = Buffer.from(text)
+  for (let offset = 0; offset < bytes.length;) {
+    try { offset += writeSync(fd, bytes, offset, bytes.length - offset) }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error
+      await delay(1)
+    }
+  }
 }
 
 async function main() {
@@ -143,19 +168,19 @@ async function main() {
       if (report.parseError && !['agent', 'avid', 'json', 'markdown', 'aibom'].includes(format)) throw Error(report.parseError)
       if (values.push !== undefined && !report.parseError) {
         const response = await pushScan(values.push, governanceRepository(values.repo), report, values.token)
-        if (!values.quiet && format !== 'agent') console.error(JSON.stringify(response, null, 2) ?? 'Scan sent.')
+        if (!values.quiet && format !== 'agent') console.error(redactSecrets(JSON.stringify(response, null, 2) ?? 'Scan sent.'))
       }
       if (!values.quiet) {
         if ((command === 'fix' || values.fix) && format === 'text') {
-          const output = command === 'fix' ? process.stdout : process.stderr
-          if (!report.fixes.length) output.write('No safe fixes available.\n')
+          const fd = command === 'fix' ? 1 : 2
+          if (!report.fixes.length) await output('No safe fixes available.\n', fd)
           for (const fix of report.fixes) {
             const label = fix.applied ? 'applied' : values['dry-run'] ? 'preview' : 'not applied'
-            output.write(`[${fix.status}] ${JSON.stringify(fix.file)}: ${label} ${fix.fixId}\n`)
+            await output(`[${fix.status}] ${JSON.stringify(redactSecrets(fix.file))}: ${label} ${fix.fixId}\n`, fd)
           }
-          for (const patch of report.patches) output.write(formatPatchPreview(patch))
+          for (const patch of report.patches) await output(formatPatchPreview(patch), fd)
         }
-        if (command === 'scan' || format !== 'text') console.log(formatReport(report, format, { color, compliance, sources: report.sources }))
+        if (command === 'scan' || format !== 'text') await output(formatReport(report, format, { color, compliance, sources: report.sources }) + '\n')
       }
       if (report.parseError) process.exitCode = 1
       else if (command === 'scan' && fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
@@ -165,23 +190,23 @@ async function main() {
       if (format !== 'json' && format !== 'text') throw Error('Choose --format json|text for borea aibom.')
       const report = scanPaths(paths, { ...repo, inventory: true })
       const bom = buildAiBom(report.sources!, report.coverage)
-      const output = format === 'json' ? JSON.stringify(bom, null, 2) : formatAiBomText(bom)
-      if (values.output !== undefined) writeFileSync(values.output, `${output}\n`)
-      else console.log(output)
+      const text = format === 'json' ? JSON.stringify(bom, null, 2) : formatAiBomText(bom)
+      if (values.output !== undefined) writeFileSync(values.output, `${text}\n`)
+      else await output(text + '\n')
       if (report.parseError) process.exitCode = 1
       return
     }
     case 'diff': {
       checkArity(paths, 2, command)
       const report = diffSpecs(paths[0], readFileSync(paths[0], 'utf8'), paths[1], readFileSync(paths[1], 'utf8'))
-      if (!values.quiet) console.log(formatReport(report, format, { color }))
+      if (!values.quiet) await output(formatReport(report, format, { color }) + '\n')
       if (fails(report, threshold ?? 'high')) process.exitCode = 2
       return
     }
     case 'check': {
       checkArity(paths, 1, command)
       const report = await checkDomain(paths[0])
-      if (!values.quiet) console.log(formatReport(report, format, { color }))
+      if (!values.quiet) await output(formatReport(report, format, { color }) + '\n')
       if (fails(report, threshold ?? 'high')) process.exitCode = 2
       return
     }
@@ -190,7 +215,7 @@ async function main() {
       if (report.parseError) throw Error(report.parseError)
       const output = values.output ?? '.borea-baseline.json'
       writeBaseline(output, report.findings)
-      console.log(`Saved ${report.summary.total} active findings to ${output}.`)
+      console.log(`Saved ${report.summary.total} active findings to ${redactSecrets(output)}.`)
       return
     }
     case 'init': {
@@ -208,7 +233,7 @@ async function main() {
       const rules = listRules({ engine: engines?.[0], severity })
       const catalogFormat = values.json ? 'json' : format
       if (!ruleCatalogFormats.includes(catalogFormat)) throw Error(`Choose --format ${ruleCatalogFormats.join('|')} for borea rules.`)
-      console.log(formatRuleCatalog(rules, catalogFormat, compliance))
+      await output(formatRuleCatalog(rules, catalogFormat, compliance) + '\n')
       return
     }
     case 'explain': {
@@ -234,26 +259,40 @@ async function main() {
       }
       return
     }
+    case 'mcp-proxy':
+      checkArity(paths, 0, command)
+      await runMcpProxy({ stdio: values.stdio, url: values.url, timeout: values.timeout, allowLocal: values['allow-local'],
+        lock: values.lock, mode: values.mode, receipts: values.receipts, receiptKey: values['receipt-key'],
+        pushReceipts: values['push-receipts'], token: values.token })
+      return
+    case 'verify-receipts':
+      checkArity(paths, 1, command)
+      if (await verifyReceipts(paths[0], values['receipt-key'])) console.log('All receipts verified.')
+      else {
+        console.error('Receipt verification failed.')
+        process.exitCode = 2
+      }
+      return
     case 'mcp-probe': {
       checkArity(paths, 0, command)
       if (!(['text', 'json', 'agent', 'sarif', 'avid'] as const).some(value => value === format)) {
         throw Error('Choose --format text|json|agent|sarif|avid for borea mcp-probe.')
       }
       const report = await probeMcp({ stdio: values.stdio, url: values.url, timeout: values.timeout, allowLocal: values['allow-local'], lock: values.lock })
-      if (!values.quiet) console.log(formatReport(report, format, { color }))
+      if (!values.quiet) await output(formatReport(report, format, { color }) + '\n')
       if (fails(report, threshold ?? 'high')) process.exitCode = 2
       return
     }
     case 'mcp-lock generate': {
       const output = await generateMcpLock(paths, values.output)
-      console.log(`Saved MCP lock to ${output}.`)
+      console.log(`Saved MCP lock to ${redactSecrets(output)}.`)
       return
     }
     case 'mcp-lock verify': {
       const result = await verifyMcpLock(paths, values.lock)
       if (result.ok) console.log('MCP lock verified.')
       else {
-        for (const change of result.changes) console.error(change)
+        for (const change of result.changes) console.error(redactSecrets(change))
         process.exitCode = 2
       }
       return
@@ -263,7 +302,7 @@ async function main() {
       if (!values.repo) throw Error('Pass --repo <owner/repo>.')
       const report = scanPaths(paths, repo)
       if (report.parseError) throw Error(report.parseError)
-      console.log(JSON.stringify(await pushScan(values.url, values.repo, report, values.token), null, 2) ?? 'Scan sent.')
+      await output(redactSecrets(JSON.stringify(await pushScan(values.url, values.repo, report, values.token), null, 2) ?? 'Scan sent.') + '\n')
       if (fails(report, threshold ?? report.failOn ?? 'high')) process.exitCode = 2
       return
     }
@@ -271,15 +310,15 @@ async function main() {
       checkArity(paths, 0, command)
       if (!values.url) throw Error('Pass --url <governance URL>.')
       await pullPolicy(values.url, values.output, values.token, values['trust-key'])
-      console.log(`Saved policy to ${values.output ?? '.borea.toml'}.`)
+      console.log(`Saved policy to ${redactSecrets(values.output ?? '.borea.toml')}.`)
       return
     case 'bench': {
       checkArity(paths, 0, command)
       if (!benchFormats.includes(format as BenchFormat)) throw Error(`Choose --format ${benchFormats.join('|')} for borea bench.`)
       const result = runBenchmark(values.buffs)
-      const output = formatBenchmark(result, format as BenchFormat)
-      if (values.output !== undefined) writeFileSync(values.output, `${output}\n`)
-      else console.log(output)
+      const text = formatBenchmark(result, format as BenchFormat)
+      if (values.output !== undefined) writeFileSync(values.output, `${text}\n`)
+      else await output(text + '\n')
       if (result.falseNegatives || result.falsePositives) process.exitCode = 2
       return
     }
@@ -292,6 +331,6 @@ async function main() {
 try { await main() }
 catch (error) {
   const message = error instanceof Error ? error.message : 'Operation failed.'
-  console.error('borea:', message.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' '))
+  console.error('borea:', redactSecrets(message).replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' '))
   process.exitCode = 1
 }

@@ -10,11 +10,11 @@ interface Profile {
 
 export const profiles = {
   fast: {
-    only: ['GHALint', 'SGBrake', 'S3Guard', 'IAMLeast', 'PlanBrake', 'KubeGate', 'RBACLint', 'NetPolSim', 'DDLWatch', 'PGSec', 'MCPGuard', 'LLMGate', 'SkillGuard', 'NginxSec', 'EnvGuard'],
+    only: ['GHALint', 'SGBrake', 'S3Guard', 'IAMLeast', 'PlanBrake', 'KubeGate', 'RBACLint', 'NetPolSim', 'DDLWatch', 'PGSec', 'MCPGuard', 'LLMGate', 'SkillGuard', 'NginxSec', 'EnvGuard', 'SecretGuard'],
     threshold: 'high',
   },
   agent: {
-    only: ['MCPGuard', 'LLMGate', 'SkillGuard', 'GHALint', 'EnvGuard', 'LicGuard', 'WebhookSec'],
+    only: ['MCPGuard', 'LLMGate', 'SkillGuard', 'GHALint', 'EnvGuard', 'LicGuard', 'WebhookSec', 'SecretGuard'],
     threshold: 'high',
   },
   compliance: { only: engineNames, compliance: traditionalComplianceFrameworks },

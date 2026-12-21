@@ -2,10 +2,10 @@
 
 Static security checks and one unified 9-tool MCP server for infrastructure, application config, and AI coding agents.
 
-Borea 2.4.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 405 rules across 28 engines with zero runtime npm dependencies, verified on a [312-case Canonical + Evasion Buffs benchmark](https://borean.dev/devsecops/benchmark/) (100% precision, 100% recall, 0% evasion).
+Borea 2.5.0 reports the file, line, severity, rule, mapped compliance controls, and suggested fix. Local scans do not upload source or require an account. The CLI ships 415 rules across 29 engines with zero runtime npm dependencies. The [352-case Canonical + Evasion Buffs benchmark](bench/latest-results.json) reports 100% precision, 100% recall and 0% evasion on these fixtures.
 
 - **Borea MCP Guide & Live Simulator:** [borean.dev/mcp](https://borean.dev/mcp/)
-- **Browser Workbench & 395-Rule Reference:** [borean.dev/devsecops](https://borean.dev/devsecops/) · [Rule Catalog](https://borean.dev/devsecops/rules/)
+- **Browser Workbench & Rule Reference:** [borean.dev/devsecops](https://borean.dev/devsecops/) · [Rule Catalog](https://borean.dev/devsecops/rules/) · [Benchmark](https://borean.dev/devsecops/benchmark/)
 - **Editor Extension (Cursor, Windsurf, VSCodium, VS Code):** [Borea Inline Guard on Open VSX](https://open-vsx.org/extension/borean-dev/borea-inline-guard)
 - **Org Governance Plane (Policy Sync, Deltas, Waiver Inbox, Audit Evidence):** [governance.borean.dev](https://governance.borean.dev/)
 
@@ -59,6 +59,8 @@ borea bench --buffs
 | `borea check example.com` | Check public SPF, DMARC, MTA-STS, TLS, HTTP headers and external HTML asset integrity. |
 | `borea mcp` | Serve nine Borea MCP tools over standard input and output. |
 | `borea mcp-probe` | Inspect a live MCP server's tool inventory over stdio or Streamable HTTP. |
+| `borea mcp-proxy` | Enforce a reviewed tool lock, inspect tool results and prevent sensitive data from leaving a session. |
+| `borea verify-receipts <file.jsonl>` | Check the HMAC signature of every recorded proxy decision. |
 | `borea hook install` | Add guardrails for Claude Code, Cursor, repository agent instructions and Git. |
 | `borea hook check` | Check proposed Claude Code tool inputs before they run. |
 | `borea mcp-lock generate` / `verify` | Save or check a SHA-256 lock for MCP servers and tools. |
@@ -68,7 +70,7 @@ borea bench --buffs
 
 Use `--only` or `--exclude` with comma-separated engine names. `--changed-only` checks the working tree against `HEAD`; put an explicit ref after the flag to check against a different base. Git-ignored files, generated directories and symlinks are skipped during traversal. You can pass a regular file directly to check it even when Git ignores it.
 
-Reports are `text`, `json`, `sarif`, `markdown`, `html`, `junit`, `github`, `agent` or `avid`. `--no-color` disables terminal color and `--quiet` hides normal output. Exit codes are **0** for pass, **1** for invalid input or an operational error, and **2** for findings at `--fail-on`, MCP lock drift, or a benchmark mismatch. The default threshold is `high`. Use `none` to report findings without failing on severity.
+Reports are `text`, `json`, `sarif`, `markdown`, `html`, `junit`, `github`, `agent` or `avid`. `--no-color` disables terminal color and `--quiet` hides normal output. Exit codes are **0** for pass, **1** for invalid input or an operational error, and **2** for findings at `--fail-on`, MCP lock drift, failed receipt verification or a benchmark mismatch. The default threshold is `high`. Use `none` to report findings without failing on severity.
 
 JSON, agent, and Markdown reports distinguish **complete**, **partial**, and **skipped** coverage. Check the file counts, engines run, skipped engines, and reasons before relying on the absence of findings. A directory excluded before traversal is reported as a scope limit, not a guessed file count.
 
@@ -78,12 +80,23 @@ JSON, agent, and Markdown reports distinguish **complete**, **partial**, and **s
 
 | `--profile` | Default coverage | Fails at |
 | --- | --- | --- |
-| `fast` | 15 engines for cloud, Kubernetes, CI, SQL, Nginx, environment, skills and AI configuration | High |
-| `agent` | SkillGuard, MCPGuard, LLMGate, GHALint, EnvGuard, LicGuard and WebhookSec | High |
-| `compliance` | All 28 engines with SOC 2, ISO 27001, HIPAA and PCI mappings | Repository threshold or high |
-| `strict` | All 28 engines | Low |
+| `fast` | 16 engines for cloud, Kubernetes, CI, SQL, Nginx, environment, secrets, skills and AI configuration | High |
+| `agent` | SkillGuard, SecretGuard, MCPGuard, LLMGate, GHALint, EnvGuard, LicGuard and WebhookSec | High |
+| `compliance` | All 29 engines with SOC 2, ISO 27001, HIPAA and PCI mappings | Repository threshold or high |
+| `strict` | All 29 engines | Low |
 
 Explicit `--only`, `--exclude`, `--compliance`, and `--fail-on` let you adjust a profile. Repository rule settings and waivers still apply. The same profile names work with `borea hook install --profile` and the GitHub Action's `profile` input.
+
+## Check for exposed credentials
+
+```sh
+borea scan . --only SecretGuard --fail-on medium
+borea rules --engine SecretGuard
+```
+
+SecretGuard (`SC001`–`SC010`) looks for cloud access keys, repository tokens, private keys, provider API keys, passwords in connection URLs, high-entropy values assigned to sensitive names, Bearer JWTs, service account keys, webhook signing secrets and registry credentials. Use `--fail-on medium` to fail on registry credentials as well as high and critical findings.
+
+Matches are redacted. Use the rule and location to investigate, and the SHA-256 `secretFingerprint` in finding metadata to correlate repeated exposures. Revoke or rotate the credential and replace the literal with a reference to a managed secret. A clean scan does not establish that an exposed credential has been revoked.
 
 ## Agent guardrails
 
@@ -175,7 +188,7 @@ Use `--format json` or `--format agent` for fix IDs, original SHA-256, edit rang
 | CI and schedules | **GHALint** (GitHub Actions), **CronLint** (cron, Actions schedules, Kubernetes CronJobs and timers) |
 | Database | **DDLWatch** (migration locks and timing), **PGSec** (PostgreSQL auth, roles and RLS) |
 | AI and MCP | **SkillGuard** (skills and instructions), **MCPGuard** (server manifests and tool data), **LLMGate** (prompts, agents and tools) |
-| Application security | **NginxSec**, **WebhookSec**, **CSPForge**, **CORSGate**, **JWTLint**, **OAuthLint**, **EnvGuard** |
+| Application security | **NginxSec**, **WebhookSec**, **CSPForge**, **CORSGate**, **JWTLint**, **OAuthLint**, **EnvGuard**, **SecretGuard** |
 | Supply chain | **SRIHash** (HTML assets), **SBOMVuln** (SBOMs and the bundled advisory data), **LicGuard** (dependency licenses) |
 | Certificates and DNS | **CertLint** (PEM certificates, CSRs and key material), **DMARCLint** (SPF, DKIM and DMARC) |
 | Contracts | **SpecDiff** (OpenAPI), **ProtoDiff** (Protobuf) |
@@ -241,7 +254,7 @@ Configure your MCP client to launch `borea mcp` from the repository it may read:
 }
 ```
 
-The server provides `borea_scan_path`, `borea_scan_content`, `borea_fix_content`, `borea_explain_rule`, `borea_list_rules`, `borea_diff_specs`, `borea_check_domain` and `borea_mcp_lock_verify`. Content fixes return a patch and do not write files. Path scanning and MCP lock verification are confined to the server's working directory.
+The server provides `borea_scan_path`, `borea_scan_content`, `borea_fix_content`, `borea_explain_rule`, `borea_list_rules`, `borea_diff_specs`, `borea_check_domain`, `borea_mcp_lock_verify` and `borea_mcp_probe`. Content fixes return a patch and do not write files. Path scanning and MCP lock verification are confined to the server's working directory.
 
 ```sh
 borea mcp-lock generate
@@ -259,6 +272,50 @@ borea mcp-probe --url https://mcp.example.com/mcp --lock .borea-mcp-lock.json --
 
 The probe initializes the server and lists tools without invoking them. Use `--stdio` only for a command you trust to run locally. Use `--allow-local` for loopback HTTP or to permit private HTTPS endpoints; the probe does not follow redirects. `--lock` compares live tool definitions with a reviewed SHA-256 inventory under the server's advertised name. Added, changed and removed tools report critical `MG007` findings.
 
+### Enforce tool calls at runtime
+
+Configure your MCP client to launch `borea mcp-proxy` **instead of** connecting directly to the upstream server. The client speaks newline-delimited JSON-RPC 2.0 over stdio. Choose one upstream: a trusted local command (`--stdio`) or a Streamable HTTP endpoint (`--url`). As with the probe, use `--allow-local` only for trusted local endpoints.
+
+```text
+borea mcp-proxy (--stdio <cmd> | --url <https://...>) [--allow-local] [--lock <file>]
+                [--mode block|quarantine|audit] [--timeout <ms>]
+                [--receipts <file.jsonl>] [--receipt-key <secret-or-env:VAR>]
+                [--push-receipts <gov-url>] [--token <token>]
+borea verify-receipts <file.jsonl> --receipt-key <secret-or-env:VAR>
+```
+
+For example, launch a reviewed local server or mediate a remote server and record signed decisions:
+
+```sh
+borea mcp-proxy --stdio 'node ./trusted-mcp.mjs' --lock .borea-mcp-lock.json
+borea mcp-proxy --url https://mcp.example.com/mcp --lock .borea-mcp-lock.json \
+  --mode block --receipts decisions.jsonl --receipt-key env:BOREA_RECEIPT_KEY
+```
+
+| JSON-RPC error | Decision |
+| --- | --- |
+| `-32010` | With `--lock`, an unapproved or changed tool cannot run. Unchanged approved tools remain available. Borea checks the inventory at initialization, on `tools/list` and after `notifications/tools/list_changed`. |
+| `-32011` | In `block` mode (default), unsafe output is withheld. The proxy reassembles text parts for inspection, up to 1 MiB, **before** releasing any content. An instruction split across parts is checked as one message. |
+| `-32012` | After a confidential read, the session blocks external transfers, even through another tool. The causal path identifies the read and attempted transfer. Approved internal writes remain available. |
+
+MCPGuard, LLMGate and SkillGuard inspect tool descriptions and results. `--mode quarantine` returns a safe envelope with rule IDs instead of the unsafe result. `--mode audit` permits detected injections, so use it only when the client can safely handle untrusted text. Neither mode relaxes lock, credential or session restrictions. A confidential read can run, but its payload is replaced with `[REDACTED]` because even a bare string may be a password.
+
+The proxy exposes the upstream's tools, not resources or prompts. It classifies actions using names, descriptions and arguments. One proxy process tracks one session, including tools behind a shared upstream gateway. It cannot observe separate connections or enforce restrictions on calls that bypass it.
+
+### Sign and verify action receipts
+
+`--receipts` appends one JSONL record per decision, including the session, server, tool, outcome, rule IDs, causal path and `argsSha256` rather than raw arguments or result text. `--push-receipts <gov-url>` posts each record to `/api/receipts` under the governance base URL; use `--token` for authentication. Keep the signing key separate from the governance token.
+
+Set `BOREA_RECEIPT_KEY` for both commands or select a key with `--receipt-key env:VAR`. Prefer an environment reference to a literal in shell history. Without a key the proxy produces unsigned receipts, which cannot pass verification.
+
+```sh
+borea verify-receipts decisions.jsonl --receipt-key env:BOREA_RECEIPT_KEY
+```
+
+Verification checks each HMAC-SHA256 signature. Exit **0** means every record verified; **2** means at least one record was invalid, unsigned or modified. Individual signatures do not prove the file contains every decision.
+
+### Portable core
+
 The package export is the same portable core used by the CLI. Browser and extension hosts can import `scanContent`, `fixContent`, `diffSpecs`, `listRules`, `explainRule`, `formatReport`, `profiles`, `complianceFrameworks`, `complianceForRule` and `summarizeCompliance` from `@borean/cli`, or load `dist/core.js` as an ES module. The host supplies file content and handles any filesystem or network access.
 
 ## Public benchmark
@@ -268,7 +325,7 @@ borea bench --format markdown
 borea bench --buffs --format json --output bench/latest-results.json
 ```
 
-The [published run](bench/latest-results.json) covers 106 vulnerable and 106 hardened cases across all 28 engines, plus 100 Buffs cases with disguised skill instructions, encoded MCP text, YAML aliases, SQL comments and other format changes. `--buffs` reports separate and combined precision, recall, evasion rate, false positive rate and timing. Each vulnerable case must report its declared rule IDs; any active finding from the designated engine on a hardened case counts as a false positive. The runner calls the portable scanner or contract diff and never executes the fixtures. It uses a fixed audit date for date-sensitive checks. Wall-clock timings vary by machine.
+The [published run](bench/latest-results.json) covers 116 vulnerable and 116 hardened canonical cases across all 29 engines, plus 120 Buffs cases (60 vulnerable, 60 hardened). Buffs include synthetic credentials in alternate formats, disguised skill instructions, encoded MCP text, YAML aliases and SQL comments. `--buffs` reports separate and combined precision, recall, evasion rate, false positive rate and timing. Each vulnerable case must report its declared rule IDs; any active finding from the designated engine on a hardened case counts as a false positive. The runner calls the portable scanner or contract diff and never executes the fixtures. It uses a fixed audit date for date-sensitive checks. Wall-clock timings vary by machine.
 
 ## Build and test
 

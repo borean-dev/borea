@@ -1,3 +1,4 @@
+import { secretCandidate } from './adapters/secret.ts'
 import type { EngineName } from './engines.ts'
 
 export interface Route { engine: EngineName; kind: string }
@@ -100,5 +101,6 @@ export function classifyFile(file: string, content: string, { direct = false } =
   if (/\.zone$|dns.*\.txt$/.test(name) || (name.endsWith('.txt') && /v=(?:spf1|DMARC1|DKIM1)\b/i.test(content))) add('DMARCLint', 'dns')
   if ((json && /"openapi"\s*:\s*"3\.[01](?:\.|["-])/.test(content)) || (yaml && /^openapi\s*:\s*["']?3\.[01](?:\.|\s|$)/m.test(content))) add('SpecDiff', 'openapi')
   if (name.endsWith('.proto')) add('ProtoDiff', 'proto')
+  if (secretCandidate(path, content)) add('SecretGuard', 'text')
   return results
 }

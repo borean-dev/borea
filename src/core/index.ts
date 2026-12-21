@@ -1,4 +1,5 @@
 import { compareContracts } from './adapters/contracts.ts'
+import { redactSecrets, secretRedactor } from './adapters/secret.ts'
 import { severityOf } from './adapters/shared.ts'
 import { adapters, explainRule } from './catalog.ts'
 import { complianceForRule } from './compliance.ts'
@@ -9,6 +10,7 @@ import type { Coverage, EngineName, Finding, RawFinding, ScanOptions, ScanResult
 import { coverageOf } from './coverage.ts'
 import { findWaiver } from './waivers.ts'
 
+export { redactSecrets }
 export { explainRule, listRules } from './catalog.ts'
 export { classifyFile } from './classify.ts'
 export { fixContent } from './autofix.ts'
@@ -59,7 +61,8 @@ function normalize(engine: EngineName, file: string, raw: RawFinding, lines: rea
     fix: raw.fix ?? rule?.fix ?? 'Review this finding and the engine documentation.',
     url: rule?.url ?? engineUrl(engine), category: engineInfo[engine][1], ...(cwe && { cwe }),
     compliance: rule?.compliance ?? complianceForRule(engine, ruleId),
-    fingerprint: fingerprint(engine, ruleId, file, lines[line - 1]),
+    fingerprint: fingerprint(engine, ruleId, file, raw.secretFingerprint ?? lines[line - 1]),
+    ...(raw.secretFingerprint && { secretFingerprint: raw.secretFingerprint }),
   }
 }
 
@@ -124,10 +127,27 @@ function applyPolicy(findings: readonly Finding[], lines: readonly string[], opt
   return output.sort((a, b) => a.line - b.line || (a.column ?? 1) - (b.column ?? 1) || a.ruleId.localeCompare(b.ruleId))
 }
 
+// Apply this independently of the selected engines, disabled rules and baseline.
+// Even a suppressed finding from a different engine may quote a credential.
+function redactFindings(findings: Finding[], redact: (text: string) => string) {
+  if (!findings.length) return
+  const file = redact(findings[0].file)
+  for (const finding of findings) {
+    finding.file = file
+    if (finding.engine !== 'SecretGuard') {
+      finding.title = redact(finding.title)
+      finding.message = redact(finding.message)
+      finding.fix = redact(finding.fix)
+    }
+    if (finding.suppressed) finding.suppressed.reason = redact(finding.suppressed.reason)
+  }
+}
+
 export function scanContent(filePath: string, content: string, options: ScanOptions = {}): ScanResult {
   const file = portablePath(filePath)
   const direct = options.direct ?? true
   const routes = classifyFile(file, content, { direct })
+  const safeFile = redactSecrets(file)
   const checkedEngines: EngineName[] = []
   const skipped: EngineName[] = []
   const reasons: string[] = []
@@ -137,23 +157,26 @@ export function scanContent(filePath: string, content: string, options: ScanOpti
   }
   const json = file.toLowerCase().endsWith('.json')
   const yaml = /\.ya?ml$/i.test(file)
+  let parseError: string | undefined
+  let invalidJson = false
   // The native parser is a syntax check only. Its diagnostics may contain credentials.
   if (json && (direct || routes.length)) {
     try { JSON.parse(content.replace(/^\uFEFF/, '')) }
     catch {
       reasons.push('Invalid JSON')
-      for (const { engine } of routes) skipped.push(engine)
-      return { ...summarize([], coverage()), ...(direct && { parseError: `Invalid JSON: ${file}` }) }
+      invalidJson = true
+      if (direct) parseError = `Invalid JSON: ${safeFile}`
     }
   }
-  if (!routes.length) {
-    reasons.push('No applicable engine')
-    return summarize([], coverage())
-  }
+  if (!routes.length && !invalidJson) reasons.push('No applicable engine')
   const raw: Finding[] = []
-  let parseError: string | undefined
   let lines: string[] | undefined
   for (const { engine, kind } of routes) {
+    // Text inspection still applies when a structured input is malformed.
+    if (invalidJson && engine !== 'SecretGuard') {
+      skipped.push(engine)
+      continue
+    }
     if ((options.only && !options.only.includes(engine)) || options.exclude?.includes(engine)) {
       skipped.push(engine)
       reasons.push('Engine excluded by profile or policy')
@@ -168,16 +191,20 @@ export function scanContent(filePath: string, content: string, options: ScanOpti
       const findings = adapters[engine].scan({ file, content, kind, options, now: options.now })
       if (findings.length) {
         lines ??= content.split(/\r?\n/)
-        for (const finding of findings) raw.push(normalize(engine, file, finding, lines))
+        for (const finding of findings) raw.push(normalize(engine, safeFile, finding, lines))
       }
       checkedEngines.push(engine)
     } catch {
       skipped.push(engine)
       reasons.push(`Could not scan input with ${engine}`)
-      if (direct && (json || yaml)) parseError = `Could not parse ${json ? 'JSON' : 'YAML'} for ${engine}: ${file}`
+      if (direct && (json || yaml)) parseError = `Could not parse ${json ? 'JSON' : 'YAML'} for ${engine}: ${safeFile}`
     }
   }
-  return { ...summarize(lines ? applyPolicy(raw, lines, options) : [], coverage()),
+  const findings = lines ? applyPolicy(raw, lines, options) : []
+  if (findings.length && routes.some(route => route.engine === 'SecretGuard')) {
+    redactFindings(findings, secretRedactor(content, file))
+  }
+  return { ...summarize(findings, coverage()),
     ...(checkedEngines.length && { checkedEngines }), ...(options.disableRules?.length && { disabledRules: options.disableRules }),
     ...(parseError && { parseError }) }
 }
@@ -192,10 +219,25 @@ export function diffSpecs(oldPath: string, oldContent: string, newPath: string, 
   const result = compareContracts(portablePath(oldPath), oldContent, file, newContent)
   const lines = newContent.split(/\r?\n/)
   const checked = !options.exclude?.includes(result.engine) && (!options.only || options.only.includes(result.engine))
-  const findings = checked ? result.findings.map(raw => normalize(result.engine, file, raw, lines)) : []
+  const safeFile = redactSecrets(file)
+  const findings = checked ? result.findings.map(raw => normalize(result.engine, safeFile, raw, lines)) : []
   const coverage = checked
     ? coverageOf(2, 0, [result.engine], [], options.disableRules?.length ? ['Rules disabled by policy'] : [])
     : coverageOf(0, 2, [], [result.engine], ['Engine excluded by profile or policy'])
-  return { ...summarize(applyPolicy(findings, lines, options), coverage), engine: result.engine, changes: result.changes,
+  const filtered = applyPolicy(findings, lines, options)
+  const before = secretRedactor(oldContent, oldPath)
+  const after = secretRedactor(newContent, file)
+  const redact = (text: string) => after(before(text))
+  redactFindings(filtered, redact)
+  // Both compatibility adapters produce flat records. Compatible changes can
+  // also quote paths and identifiers, even when there is no active finding.
+  for (const change of result.changes) {
+    const fields = change as Record<string, unknown>
+    for (const key of Object.keys(fields)) {
+      const value = fields[key]
+      if (typeof value === 'string') fields[key] = redact(value)
+    }
+  }
+  return { ...summarize(filtered, coverage), engine: result.engine, changes: result.changes,
     ...(checked && { checkedEngines: [result.engine] }), ...(options.disableRules?.length && { disabledRules: options.disableRules }) }
 }

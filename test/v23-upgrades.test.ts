@@ -43,7 +43,8 @@ describe('Borea v2.3.0 real-world precision & workflow upgrades', () => {
 
   test('LLMGate skips i18n/locales JSON bundles and CertLint skips test files by default', () => {
     expect(classifyFile('dashboard/src/i18n/locales/en-US/features/subagent.json', '{"agent":"Subagent"}')).toEqual([])
-    expect(classifyFile('pkg/mcplog/log_test.go', 'const key = "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----"')).toEqual([])
+    const routes = classifyFile('pkg/mcplog/log_test.go', 'const key = "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----"')
+    expect(routes.map(route => route.engine)).toEqual(['SecretGuard'])
   })
 
   test('fs-scanner skips fixtures/i18n/e2e directories by default unless includeTests is set', () => {

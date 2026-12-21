@@ -36,6 +36,8 @@ export interface Finding {
   compliance: ComplianceControls
   cwe?: string
   fingerprint: string
+  /** SHA-256 of the credential, independent of its source location. */
+  secretFingerprint?: string
   suppressed?: { reason: string; expires?: string; expired?: boolean }
 }
 
@@ -126,6 +128,7 @@ export interface RawFinding {
   message?: string
   fix?: string
   evidence?: string
+  secretFingerprint?: string
   cwe?: string
 }
 

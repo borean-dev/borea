@@ -1,6 +1,7 @@
 import { appAdapters } from './adapters/app.ts'
 import { contractAdapters } from './adapters/contracts.ts'
 import { infraAdapters } from './adapters/infra.ts'
+import { secretGuard } from './adapters/secret.ts'
 import { skillGuard } from './adapters/skill.ts'
 import { supplyAdapters } from './adapters/supply.ts'
 import { complianceForRule } from './compliance.ts'
@@ -8,7 +9,9 @@ import { engineNames } from './engines.ts'
 import type { Adapter, EngineName, RuleInfo, Severity } from './types.ts'
 
 // Every engine gets its catalog from the same module that adapts its findings.
-export const adapters: Record<EngineName, Adapter> = { ...infraAdapters, ...appAdapters, SkillGuard: skillGuard, ...supplyAdapters, ...contractAdapters }
+export const adapters: Record<EngineName, Adapter> = {
+  ...infraAdapters, ...appAdapters, SkillGuard: skillGuard, SecretGuard: secretGuard, ...supplyAdapters, ...contractAdapters,
+}
 const catalog = engineNames.flatMap(engine => adapters[engine].rules)
 const byId = new Map<string, RuleInfo[]>()
 for (const rule of catalog) {

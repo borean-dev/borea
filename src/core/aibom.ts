@@ -1,6 +1,7 @@
 import { parseYamlDocuments, toJS } from '../vendor/kubegate/yaml.ts'
 import { object, source } from '../vendor/mcpguard/source.ts'
 import { classifyFile, portablePath, type Route } from './classify.ts'
+import { secretRedactor } from './adapters/secret.ts'
 import type { Coverage } from './types.ts'
 import { VERSION } from './version.ts'
 
@@ -40,7 +41,7 @@ export function isAiSource(file: string, content: string, routes: readonly Route
 
 // Only identifiers and network origins cross the inventory boundary. Never copy
 // instructions, command lines, headers, env values, URL paths or parser errors.
-const credential = /(?:^|[./])(?:sk[-_]|gh[pousr]_|github_pat_|AKIA|eyJ[\w-]+\.|[\da-z]{40})/i
+const credential = /(?:^|[./])(?:sk[-_]|rk_live_|gh[pousr]_|github_pat_|AKIA|ASIA|whsec_|polar_oat_|xox[bpas]-|AIza|eyJ[\w-]+\.|[\da-z]{40})/i
 const dynamic = /\$[\w{(]|\{\{|\{env:|%\w+%|\b(?:process\.env|os\.getenv|os\.environ|env:)|<[A-Z_][A-Z_0-9]*>/
 const urlKey = /(?:url|uri|endpoint)$/i
 function identifier(value: unknown) {
@@ -81,8 +82,10 @@ export function buildAiBom(sources: ReadonlyMap<string, string>, coverage: Cover
     const content = sources.get(file)!
     const kind = sourceKind(file, content, classifyFile(file, content))
     if (!kind) continue
-    const path = sourcePath(file)
+    const redact = secretRedactor(content, file)
+    const path = redact(sourcePath(file))
     function add(parent: Owner, kind: Kind, name: string | undefined): Owner {
+      if (name && redact(name) !== name) name = undefined
       const ref = `borea:${kind}:${components.length + 1}`
       const dependency: Dependency = { ref, dependsOn: [] }
       const status = property('status', name ? 'declared' : 'unknown')

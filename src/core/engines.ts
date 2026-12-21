@@ -24,6 +24,7 @@ export const engineInfo = {
   CertLint: ['certlint', 'crypto-dns'],
   CronLint: ['cronlint', 'ci-cd'],
   EnvGuard: ['envguard', 'appsec'],
+  SecretGuard: ['secretguard', 'appsec'],
   DMARCLint: ['dmarclint', 'crypto-dns'],
   SpecDiff: ['specdiff', 'contracts'],
   ProtoDiff: ['protodiff', 'contracts'],

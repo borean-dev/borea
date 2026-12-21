@@ -5,7 +5,7 @@ import { parsePolicyToml } from './config.ts'
 import type { ScanResult } from './core/types.ts'
 import { VERSION } from './core/version.ts'
 
-function endpoint(value: string, path: '/api/scans' | '/api/policy'): URL {
+function endpoint(value: string, path: '/api/scans' | '/api/policy' | '/api/receipts'): URL {
   let url: URL
   try { url = new URL(value) } catch { throw Error('Invalid governance URL.') }
   if (url.username || url.password) throw Error('Do not put credentials in the governance URL.')
@@ -30,8 +30,7 @@ function bearer(token: string | undefined): string | undefined {
   return token
 }
 
-async function request(url: URL, token: string | undefined, body?: string) {
-  const auth = bearer(token)
+async function request(url: URL, auth: string | undefined, body?: string) {
   const headers = new Headers({ Accept: 'application/json' })
   if (auth !== undefined) headers.set('Authorization', `Bearer ${auth}`)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -59,9 +58,14 @@ export async function pushScan(url: string, repo: string, report: ScanResult, to
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error('A repository name in owner/repo form is required for governance scans.')
   if (report.parseError) throw Error('Cannot push an invalid Borea scan report.')
   const { summary, findings, suppressedCount } = report
-  const response = await request(endpoint(url, '/api/scans'), token, JSON.stringify({ repo, version: VERSION, summary, findings, suppressedCount,
+  const response = await request(endpoint(url, '/api/scans'), bearer(token), JSON.stringify({ repo, version: VERSION, summary, findings, suppressedCount,
     coverage: report.coverage, checkedEngines: report.checkedEngines, disabledRules: report.disabledRules }))
   return json(response.bytes)
+}
+
+export function receiptPublisher(base: string, token?: string) {
+  const url = endpoint(base, '/api/receipts'), auth = bearer(token)
+  return async (record: string) => { await request(url, auth, record) }
 }
 
 function signatureField(value: unknown): value is string {
@@ -91,7 +95,7 @@ function verifyPolicy(key: string, header: string | null, payload: Uint8Array, t
 
 export async function pullPolicy(url: string, output = '.borea.toml', token?: string, trustKey?: string): Promise<void> {
   const key = policyKey(trustKey)
-  const { bytes, headers } = await request(endpoint(url, '/api/policy'), token)
+  const { bytes, headers } = await request(endpoint(url, '/api/policy'), bearer(token))
   const body = key && /^(?:application\/toml|text\/(?:plain|toml))\b/i.test(headers.get('content-type') ?? '')
     ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : undefined
   const envelope = body !== undefined && !body.trimStart().startsWith('{') ? { toml: body } : json(bytes)

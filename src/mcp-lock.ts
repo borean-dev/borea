@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { writeFileAtomically } from './baseline.ts'
+import { redactSecrets } from './core/adapters/secret.ts'
 import { canonical, scan, sha256, validateLock, type Lock } from './vendor/mcpguard/index.ts'
 import { maxSize, object, source } from './vendor/mcpguard/source.ts'
 
@@ -66,7 +67,7 @@ function projectStat(root: string, file: string) {
 }
 
 function label(key: string): string {
-  return JSON.stringify(key).replace(/[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  return JSON.stringify(redactSecrets(key)).replace(/[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
 function inScope(file: string, scope: string) {
@@ -293,6 +294,14 @@ export async function generateMcpLock(paths: readonly string[], output = default
   const files: Record<string, ManifestLock> = Object.create(null)
   const scopes = paths.length ? [...new Set(paths.map(value => scopePath(project, value)))] : ['']
   for (const file of selectManifests(project, scopes, path)) files[file] = await manifestLock(project, file)
+  // Identifiers are the only manifest strings persisted verbatim. Masking a
+  // key would change the identity of the pin, so reject it instead.
+  for (const [file, manifest] of Object.entries(files)) {
+    const sensitive = (name: string) => redactSecrets(name) !== name
+    if (sensitive(file) || Object.entries(manifest.servers).some(([server, tools]) => sensitive(server) || Object.keys(tools).some(sensitive))) {
+      throw new LockError('Cannot lock a credential-bearing file, server or tool name.')
+    }
+  }
   const lock: LockFile = { version: 1, algorithm: 'sha256', generatedAt: new Date().toISOString(), files }
   const text = `${JSON.stringify(lock, null, 2)}\n`
   if (Buffer.byteLength(text) > maxSize) throw new LockError('MCP lock exceeds the size limit; lock fewer manifests.')

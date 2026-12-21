@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream'
 import { checkDomain, DomainInputError } from './check-domain.ts'
 import { VERSION, diffSpecs, explainRule, fixContent, listRules, parseEngineList, scanContent } from './core/index.ts'
 import { engineNames } from './core/engines.ts'
+import { redactSecrets } from './core/adapters/secret.ts'
 import { severities, type EngineName, type Severity } from './core/types.ts'
 import { scanPaths } from './fs-scanner.ts'
 import { McpPathError, mcpProjectPath, verifyMcpLock } from './mcp-lock.ts'
@@ -108,7 +109,9 @@ const tools: Record<string, Tool> = {
     description: 'Return safe edits and a diff for supplied content. Never writes to disk.',
     inputSchema: contentSchema,
     run(args) {
-      return fixContent(scanLabel(args.file), args.content as string, { direct: true, ...engineOptions(args) })
+      const file = scanLabel(args.file), content = args.content as string
+      if (redactSecrets(content, file) !== content) throw new ToolError('Cannot return source edits containing credentials.')
+      return fixContent(file, content, { direct: true, ...engineOptions(args) })
     },
   },
   borea_explain_rule: {
@@ -267,7 +270,7 @@ function createSession(root: string) {
   }
 }
 
-async function* frames(input: Readable): AsyncGenerator<Buffer | undefined> {
+export async function* frames(input: Readable, limit = MAX_FRAME): AsyncGenerator<Buffer | undefined> {
   let parts: Buffer[] = []
   let size = 0
   let overflow = false
@@ -276,7 +279,7 @@ async function* frames(input: Readable): AsyncGenerator<Buffer | undefined> {
     for (let start = 0; start < bytes.length;) {
       const newline = bytes.indexOf(0x0a, start)
       const end = newline < 0 ? bytes.length : newline
-      if (!overflow && size + end - start > MAX_FRAME) {
+      if (!overflow && size + end - start > limit) {
         parts = []
         overflow = true
       }

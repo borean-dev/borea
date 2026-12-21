@@ -107,7 +107,7 @@ const byEngine: Record<EngineName, Mapping> = {
   KubeGate: { ...software, iso27001: ['A.8.9'], pci: ['2.2.1'] }, RBACLint: access, NetPolSim: network,
   GHALint: change, CronLint: change, DDLWatch: database, PGSec: database,
   MCPGuard: software, LLMGate: software, SkillGuard: supply, NginxSec: software, WebhookSec: auth, CSPForge: software,
-  CORSGate: software, JWTLint: auth, OAuthLint: auth,
+  CORSGate: software, JWTLint: auth, OAuthLint: auth, SecretGuard: auth,
   EnvGuard: { ...access, iso27001: ['A.8.5', 'A.8.9'], pci: ['2.2.1', '8.3.1'] },
   SRIHash: integrity, SBOMVuln: { ...supply, soc2: ['CC7.1', 'CC8.1'], iso27001: ['A.5.21', 'A.8.8', 'A.8.25', 'A.8.32'], pci: ['6.3.1', '6.3.2'] },
   LicGuard: supply, CertLint: transport,
@@ -210,7 +210,7 @@ export function complianceForRule(engine: EngineName, ruleId: string): Complianc
   const id = ruleId.toUpperCase()
   const entry = overrides[engine]?.[id] ?? byEngine[engine]
   const controls: ComplianceControls = { soc2: [...entry.soc2], iso27001: [...entry.iso27001], hipaa: [...entry.hipaa], pci: [...entry.pci] }
-  const ai = aiByEngine[engine]?.[id]
+  const ai = engine === 'SecretGuard' ? toolDisclosure : aiByEngine[engine]?.[id]
   if (ai?.owaspLlm) controls.owaspLlm = [...ai.owaspLlm]
   if (ai?.mitreAtlas) controls.mitreAtlas = [...ai.mitreAtlas]
   if (ai?.avid) controls.avid = [...ai.avid]

@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, read
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { defaultBaseline, loadBaseline, writeFileAtomically } from './baseline.ts'
 import { ignoreMatcher, loadConfig, type RepositoryPolicy } from './config.ts'
-import { classifyFile, fixContent, scanContent, summarize } from './core/index.ts'
+import { classifyFile, fixContent, redactSecrets, scanContent, summarize } from './core/index.ts'
 import { isAiSource } from './core/aibom.ts'
 import { CoverageTracker } from './core/coverage.ts'
 import type { EngineName, FileFix, Finding, ScanOptions, ScanResult, Threshold } from './core/types.ts'
@@ -347,7 +347,7 @@ export function scanPaths(paths: readonly string[] = [], options: RepositoryOpti
     let result = scanContent(input.file, content, scanOptions)
     if (input.direct && result.parseError) {
       const format = extname(input.file).toLowerCase() === '.json' ? 'JSON' : 'YAML'
-      parseError = `Invalid ${format}: ${JSON.stringify(input.file)}`
+      parseError = `Invalid ${format}: ${JSON.stringify(redactSecrets(input.file))}`
     }
     if (base && before && result.coverage.scannedFiles) {
       const prior = base(input.file, scanOptions)
